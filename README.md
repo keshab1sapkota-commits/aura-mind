@@ -30,3 +30,7 @@ With Python 3.11+ and uv installed, run these commands from the checkout.
 The skills describe the complete intended workflow. Automated operations currently cover the lab subset above. Live vault access, persistent writes, indexing, agent registration, approval execution and recovery remain disabled. Never put personal notes in the repository.
 
 [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Safety](SECURITY.md) · [Configuration](config/README.md) · [Troubleshooting](docs/troubleshooting.md) · [References](THIRD_PARTY_NOTICES.md)
+
+## License
+
+Aura Mind is available under the [MIT License](LICENSE.md). See [third-party notices](THIRD_PARTY_NOTICES.md) for design references and attribution.
