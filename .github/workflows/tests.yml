@@ -9,9 +9,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked --python 3.13
+      - name: Check Windows setup with scripts restricted
+        run: |
+          $env:UV_PYTHON = '3.13'
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Restricted -Command 'uv sync --locked --inexact --link-mode copy; exit $LASTEXITCODE'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\aura.exe check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\.venv\Scripts\aura.exe test
       - run: uv run --locked ruff check src tests
       - run: uv run --locked pytest -q
       - run: uv build --wheel
-      - run: uv pip install --no-deps --link-mode copy --target dist/check dist/aura_mind-0.1.0-py3-none-any.whl
-      - run: uv run --locked python -c "import sys; sys.path.insert(0,'dist/check'); from aura_mind.cli.main import evaluate,status; assert status()['skills']==16 and all(t['passed'] for t in evaluate())"
+      - name: Check the wheel using the default uv link mode
+        run: |
+          $env:UV_TOOL_DIR = Join-Path $env:RUNNER_TEMP 'tools'
+          $env:UV_TOOL_BIN_DIR = Join-Path $env:RUNNER_TEMP 'bin'
+          $wheel = Get-ChildItem dist/aura_mind-*.whl
+          uv tool install --python 3.13 $wheel.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $aura = Join-Path $env:UV_TOOL_BIN_DIR 'aura.exe'
+          $health = & $aura check | ConvertFrom-Json
+          if ($LASTEXITCODE -or $health.notes -ne 3) { throw 'Wheel health failed' }
+          $status = & $aura status | ConvertFrom-Json
+          if ($LASTEXITCODE -or $status.skills -ne 16) { throw 'Wheel guides missing' }
+          & $aura test

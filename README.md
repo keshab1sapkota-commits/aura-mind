@@ -2,7 +2,7 @@
 
 Shared Obsidian workflows for Codex, Claude Code and Antigravity.
 
-**0.1.0 · Read-only lab** · 16 skill guides · 53 capabilities mapped · 7 MCP tools
+**0.1.1 · Read-only lab** · 16 skill guides · 53 capabilities mapped · 7 MCP tools
 
 Explore a fictional design project through the CLI or a local MCP client. Ask which palette the team chose, trace the supporting note and find the review still waiting on the board.
 

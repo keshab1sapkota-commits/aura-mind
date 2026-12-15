@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aura-mind"
-version = "0.1.0"
+version = "0.1.1"
 description = "Shared, source-backed Obsidian workflows for AI agents"
 license = "MIT"
 license-files = ["LICENSE.md", "THIRD_PARTY_NOTICES.md"]
