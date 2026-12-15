@@ -9,13 +9,13 @@ from .privacy import allowed
 def read(path):
     if not allowed(path):
         return None
-    text = (LAB / path).read_text(encoding="utf-8-sig")
-    match = re.match(r"\A---\n(.*?)\n---\n", text, re.DOTALL)
-    if not match:
-        return None
     try:
+        text = (LAB / path).read_text(encoding="utf-8-sig")
+        match = re.match(r"\A---\n(.*?)\n---\n", text, re.DOTALL)
+        if not match:
+            return None
         meta = yaml.safe_load(match[1])
-    except yaml.YAMLError:
+    except (OSError, yaml.YAMLError, ValueError, OverflowError, RecursionError):
         return None
     if (
         not isinstance(meta, dict)
