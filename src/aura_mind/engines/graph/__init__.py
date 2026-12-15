@@ -3,8 +3,9 @@ import re
 from ...core.vault import notes
 
 
-def graph():
-    corpus = dict(notes())
+def graph(corpus=None):
+    if corpus is None:
+        corpus = dict(notes())
     edges = []
     for path, body in corpus.items():
         for line, value in enumerate(body.splitlines(), 1):

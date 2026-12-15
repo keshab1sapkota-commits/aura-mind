@@ -56,5 +56,7 @@ def main():
     else:
         result = commands[cmd]()
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if cmd in ("check", "doctor") and not result["ok"]:
+        return 1
     if cmd == "test" and not all(x["passed"] for x in result):
         return 1

@@ -1,9 +1,10 @@
 import re
+import stat
+from collections import Counter
 
 import yaml
 
-from .config import LAB
-from .privacy import allowed
+from .privacy import FOLDERS, Skipped, checked_folder, note_bytes
 
 
 class _NoteLoader(yaml.SafeLoader):
@@ -15,37 +16,56 @@ class _NoteLoader(yaml.SafeLoader):
         return mapping
 
 
-def read(path):
-    if not allowed(path):
-        return None
+def _body(path):
     try:
-        text = (LAB / path).read_text(encoding="utf-8-sig")
-        match = re.match(r"\A---\n(.*?)\n---\n", text, re.DOTALL)
-        if not match:
-            return None
+        text = note_bytes(path).decode("utf-8-sig").replace("\r\n", "\n")
+    except UnicodeDecodeError as exc:
+        raise Skipped("invalid_encoding") from exc
+    except OSError as exc:
+        raise Skipped("unreadable") from exc
+
+    match = re.match(r"\A---\n(.*?)\n---\n", text, re.DOTALL)
+    if not match:
+        raise Skipped("invalid_metadata")
+    try:
         meta = yaml.load(match[1], Loader=_NoteLoader)
-    except (OSError, yaml.YAMLError, ValueError, OverflowError, RecursionError):
-        return None
-    if (
-        not isinstance(meta, dict)
-        or meta.get("private") is not False
-        or meta.get("status") != "approved"
-    ):
-        return None
+    except (yaml.YAMLError, ValueError, OverflowError, RecursionError) as exc:
+        raise Skipped("invalid_metadata") from exc
+    if not isinstance(meta, dict):
+        raise Skipped("invalid_metadata")
+    if meta.get("private") is not False or meta.get("status") != "approved":
+        raise Skipped("restricted")
     return "\n" * match[0].count("\n") + text[match.end() :]
 
 
-def notes():
-    for folder in ("wiki", "projects", "board"):
-        root = LAB / folder
-        if (
-            not root.is_dir()
-            or root.is_symlink()
-            or getattr(root.lstat(), "st_file_attributes", 0) & 1024
-        ):
+def read(path):
+    try:
+        return _body(path)
+    except Skipped:
+        return None
+
+
+def notes(skipped: Counter | None = None):
+    """Scan only approved roots. Count a nested folder once without entering it."""
+    if skipped is None:
+        skipped = Counter()
+    for folder in FOLDERS:
+        try:
+            entries = sorted(checked_folder(folder).iterdir())
+        except Skipped as exc:
+            skipped[str(exc)] += 1
             continue
-        for file in sorted(root.glob("*.md")):
-            name = file.relative_to(LAB).as_posix()
-            body = read(name)
-            if body is not None:
-                yield name, body
+        except OSError:
+            skipped["unreadable"] += 1
+            continue
+        for file in entries:
+            name = f"{folder}/{file.name}"
+            try:
+                if stat.S_ISDIR(file.lstat().st_mode):
+                    skipped["nested_folder"] += 1
+                elif file.suffix.lower() == ".md":
+                    yield name, _body(name)
+            except Skipped as exc:
+                skipped[str(exc)] += 1
+            except OSError:
+                skipped["unreadable"] += 1
