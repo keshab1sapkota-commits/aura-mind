@@ -1,5 +1,6 @@
 import argparse
 import json
+import sys
 
 from ..core.vault import read
 from ..engines.collaboration import requests
@@ -23,6 +24,9 @@ def status():
 
 
 def main():
+    # Windows pipes can default to a legacy code page even on a UTF-8 console.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     commands = {
         "skills": catalog,
         "status": status,
