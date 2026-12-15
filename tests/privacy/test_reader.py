@@ -42,3 +42,23 @@ def test_one_bad_note_does_not_stop_cli_or_mcp(lab, monkeypatch, capsys, broken)
     assert [h["path"] for h in hits] == ["wiki/Good.md"]
     assert aura_search("Found Hidden") == hits
     assert read("wiki/Bad.md") is None
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        "private: true\nprivate: false\nstatus: approved",
+        "private: false\nprivate: true\nstatus: approved",
+        "status: pending\nstatus: approved\nprivate: false",
+        "status: approved\nstatus: pending\nprivate: false",
+        'private: false\n"private": false\nstatus: approved',
+        "status: approved\nprivate: false\nextra: {a: 1, a: 2}",
+        "<<: {private: true}\nprivate: false\nstatus: approved",
+    ],
+)
+def test_ambiguous_properties_always_hide_note(lab, fields):
+    (lab / "wiki/Conflict.md").write_text(
+        f"---\n{fields}\n---\nAmbiguous", encoding="utf-8"
+    )
+    assert read("wiki/Conflict.md") is None
+    assert aura_search("Ambiguous") == []

@@ -6,6 +6,15 @@ from .config import LAB
 from .privacy import allowed
 
 
+class _NoteLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        # SafeLoader flattens merges, then collapses repeated keys in the dict.
+        if len(mapping) != len(node.value):
+            raise yaml.YAMLError("Repeated note property")
+        return mapping
+
+
 def read(path):
     if not allowed(path):
         return None
@@ -14,7 +23,7 @@ def read(path):
         match = re.match(r"\A---\n(.*?)\n---\n", text, re.DOTALL)
         if not match:
             return None
-        meta = yaml.safe_load(match[1])
+        meta = yaml.load(match[1], Loader=_NoteLoader)
     except (OSError, yaml.YAMLError, ValueError, OverflowError, RecursionError):
         return None
     if (
