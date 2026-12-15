@@ -8,14 +8,21 @@ Explore a fictional design project through the CLI or a local MCP client. Ask wh
 
 ## Try it on Windows
 
-With Python 3.11+ and uv installed, run these commands from the checkout.
+With Python 3.11+ and uv installed, open PowerShell in the checkout. These
+commands work even when Windows blocks PowerShell scripts. Use a fresh
+checkout with the default uv project environment.
 
 ```powershell
-.\installer\install.ps1
+uv sync --locked --inexact --link-mode copy
+.\.venv\Scripts\aura.exe check
+.\.venv\Scripts\aura.exe test
 .\.venv\Scripts\aura.exe briefing
 .\.venv\Scripts\aura.exe search "Harbor palette"
 .\.venv\Scripts\aura.exe board
 ```
+
+Expect three readable notes and four passing searches. See the
+[installation guide](docs/installation.md) for troubleshooting.
 
 ## Explore
 
