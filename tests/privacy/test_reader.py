@@ -19,9 +19,22 @@ HEADER = b"---\nstatus: approved\nprivate: false\n"
         HEADER + b"---\n\xffHidden",
         HEADER + b"labels: " + b"[" * 1500 + b"]" * 1500 + b"\n---\nHidden",
         HEADER + b"labels: [\n---\nHidden",
+        HEADER + b"x: !!int ''\n---\nHidden",
+        b"---\nstatus: approved\nprivate: !!bool perhaps\n---\nHidden",
+        HEADER + b"x: !!timestamp soon\n---\nHidden",
         None,
     ],
-    ids=["date", "private-date", "encoding", "nesting", "syntax", "io"],
+    ids=[
+        "date",
+        "private-date",
+        "encoding",
+        "nesting",
+        "syntax",
+        "int",
+        "bool",
+        "timestamp",
+        "io",
+    ],
 )
 def test_one_bad_note_does_not_stop_cli_or_mcp(lab, monkeypatch, capsys, broken):
     bad = lab / "wiki/Bad.md"
@@ -54,6 +67,10 @@ def test_one_bad_note_does_not_stop_cli_or_mcp(lab, monkeypatch, capsys, broken)
         'private: false\n"private": false\nstatus: approved',
         "status: approved\nprivate: false\nextra: {a: 1, a: 2}",
         "<<: {private: true}\nprivate: false\nstatus: approved",
+        "Private: true\nprivate: false\nstatus: approved",
+        "private: false\nPRIVATE: true\nstatus: approved",
+        "status: approved\nStatus: pending\nprivate: false",
+        "status: approved\nprivate: false\nextra: {Name: a, name: b}",
     ],
 )
 def test_ambiguous_properties_always_hide_note(lab, fields):

@@ -56,6 +56,12 @@ async def test_stdio_isolates_bad_notes_and_reports_only_counts(lab):
     (lab / "wiki/Secret.md").write_bytes(header + b"private: false\n---\nHidden")
     (lab / "wiki/Malformed.md").write_bytes(header + b"date: 2026-02-30\n---\nHidden")
     (lab / "wiki/Binary.md").write_bytes(b"\xff")
+    (lab / "wiki/Integer.md").write_bytes(header + b"x: !!int ''\n---\nHidden")
+    (lab / "wiki/Boolean.md").write_bytes(
+        b"---\nstatus: approved\nprivate: !!bool perhaps\n---\nHidden"
+    )
+    (lab / "wiki/Time.md").write_bytes(header + b"x: !!timestamp soon\n---\nHidden")
+    (lab / "wiki/Case.md").write_bytes(header + b"Private: true\n---\nHidden")
     (lab / "projects/Good.md").write_bytes(header + b"---\nFound [[Good]]")
     (lab / "board/Requests.md").write_bytes(header + b"---\n- [ ] Found")
     child = """
@@ -87,7 +93,7 @@ main()
                 if name == "aura_health":
                     assert json.loads(result.content[0].text)["notes"] == 2
                     assert json.loads(result.content[0].text)["skipped"] == {
-                        "invalid_metadata": 2,
+                        "invalid_metadata": 6,
                         "invalid_encoding": 1,
                     }
                 elif name == "aura_expand":

@@ -11,7 +11,9 @@ class _NoteLoader(yaml.SafeLoader):
     def construct_mapping(self, node, deep=False):
         mapping = super().construct_mapping(node, deep=deep)
         # SafeLoader flattens merges, then collapses repeated keys in the dict.
-        if len(mapping) != len(node.value):
+        # Compare names without changing the exact keys required for access.
+        names = {key.casefold() if isinstance(key, str) else key for key in mapping}
+        if len(names) != len(node.value):
             raise yaml.YAMLError("Repeated note property")
         return mapping
 
@@ -29,7 +31,8 @@ def _body(path):
         raise Skipped("invalid_metadata")
     try:
         meta = yaml.load(match[1], Loader=_NoteLoader)
-    except (yaml.YAMLError, ValueError, OverflowError, RecursionError) as exc:
+    except Exception as exc:
+        # Explicit YAML tags can raise arbitrary constructor errors outside YAMLError.
         raise Skipped("invalid_metadata") from exc
     if not isinstance(meta, dict):
         raise Skipped("invalid_metadata")
