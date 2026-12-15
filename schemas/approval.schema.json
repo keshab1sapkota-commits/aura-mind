@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "approval",
+  "type": "object",
+  "properties": {
+    "proposal": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fingerprint": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "proposal",
+    "target",
+    "fingerprint"
+  ],
+  "additionalProperties": false
+}

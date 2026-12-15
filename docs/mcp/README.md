@@ -1,0 +1,15 @@
+# Local MCP
+
+Launch the installed aura-mcp executable over stdio. It opens no listener and uses no separate background service. Run installer/configure.ps1 to print a sample entry.
+
+| Tool | Input | Result |
+|---|---|---|
+| aura_status | none | Active lab mode |
+| aura_search | query, optional limit | Up to ten candidate lines |
+| aura_read | path | Eligible synthetic note |
+| aura_expand | none | Simple lab link edges |
+| aura_context | none | Bounded briefing |
+| aura_crew_read | none | Unresolved checkboxes |
+| aura_health | none | Coverage and unresolved simple links |
+
+The resource `aura://skills` lists skills. The prompt `workflow` accepts a short name such as `crew`. There are no write tools.
