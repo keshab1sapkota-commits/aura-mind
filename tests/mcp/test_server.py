@@ -1,3 +1,4 @@
+import json
 import sys
 
 import pytest
@@ -31,6 +32,13 @@ async def test_stdio():
                 }.get(t.name, {})
                 result = await client.call_tool(t.name, args)
                 assert not result.isError and result.content
+                if t.name == "aura_status":
+                    assert json.loads(result.content[0].text)["writes"] is False
+                if t.name == "aura_health":
+                    assert json.loads(result.content[0].text)["notes"] == 3
+                    assert json.loads(result.content[0].text)["skipped"] == {
+                        "restricted": 2
+                    }
                 if args:
                     assert "sea green" in str(result.content)
             assert "Unavailable" in str(
@@ -40,3 +48,49 @@ async def test_stdio():
             assert "Peer Review" in str(
                 await client.get_prompt("workflow", {"skill": "crew"})
             )
+
+
+@pytest.mark.asyncio
+async def test_stdio_isolates_bad_notes_and_reports_only_counts(lab):
+    header = b"---\nstatus: approved\nprivate: false\n"
+    (lab / "wiki/Secret.md").write_bytes(header + b"private: false\n---\nHidden")
+    (lab / "wiki/Malformed.md").write_bytes(header + b"date: 2026-02-30\n---\nHidden")
+    (lab / "wiki/Binary.md").write_bytes(b"\xff")
+    (lab / "projects/Good.md").write_bytes(header + b"---\nFound [[Good]]")
+    (lab / "board/Requests.md").write_bytes(header + b"---\n- [ ] Found")
+    child = """
+import sys
+from pathlib import Path
+from aura_mind.core import privacy
+from aura_mind.mcp.server import main
+privacy.LAB = Path(sys.argv[1])
+main()
+"""
+    params = StdioServerParameters(command=sys.executable, args=["-c", child, str(lab)])
+    async with stdio_client(params) as (reader, writer):
+        async with ClientSession(reader, writer) as client:
+            await client.initialize()
+            for name in (
+                "aura_search",
+                "aura_context",
+                "aura_crew_read",
+                "aura_expand",
+                "aura_health",
+            ):
+                args = {"query": "Found Hidden"} if name == "aura_search" else {}
+                result = await client.call_tool(name, args)
+                assert not result.isError
+                assert all(
+                    word not in str(result)
+                    for word in ("Secret", "Malformed", "Binary", "Hidden")
+                )
+                if name == "aura_health":
+                    assert json.loads(result.content[0].text)["notes"] == 2
+                    assert json.loads(result.content[0].text)["skipped"] == {
+                        "invalid_metadata": 2,
+                        "invalid_encoding": 1,
+                    }
+                elif name == "aura_expand":
+                    assert "Good.md" in str(result.content)
+                else:
+                    assert "Found" in str(result.content)

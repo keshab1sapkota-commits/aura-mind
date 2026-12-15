@@ -70,7 +70,9 @@ def test_inventory():
 
 
 def test_schemas():
-    schemas = list(Path("schemas").glob("*.schema.json"))
+    schemas = list(
+        (Path(__file__).resolve().parents[2] / "schemas").glob("*.schema.json")
+    )
     assert len(schemas) == 6
     for p in schemas:
         Draft202012Validator.check_schema(json.loads(p.read_text()))
