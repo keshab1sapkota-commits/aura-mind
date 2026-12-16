@@ -15,6 +15,8 @@ Find prior work and answer questions with verifiable citations.
 
 ## Procedure
 
+Use `aura search "<question>"` or `aura_search`, then verify the source with `aura read <path>` or `aura_read`. If unavailable, state that retrieval could not be verified.
+
 1. Confirm the requested scope. The bundled CLI and MCP server read only invented lab notes. Never present those notes as the user's own data.
 2. Search distinctive terms and aliases. Read the matching passage, check applicability and compare conflicting versions. Exclude pending and retired guidance.
 3. Answer briefly with note and line. If support is missing, describe the gap and what was searched.

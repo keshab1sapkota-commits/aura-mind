@@ -38,6 +38,8 @@ def _body(path):
         raise Skipped("invalid_metadata")
     if meta.get("private") is not False or meta.get("status") != "approved":
         raise Skipped("restricted")
+    if "superseded_by" in meta:
+        raise Skipped("superseded")
     return "\n" * match[0].count("\n") + text[match.end() :]
 
 
@@ -48,11 +50,9 @@ def read(path):
         return None
 
 
-def notes(skipped: Counter | None = None):
+def candidates(skipped: Counter, folders=FOLDERS):
     """Scan only approved roots. Count a nested folder once without entering it."""
-    if skipped is None:
-        skipped = Counter()
-    for folder in FOLDERS:
+    for folder in folders:
         try:
             entries = sorted(checked_folder(folder).iterdir())
         except Skipped as exc:
@@ -64,11 +64,22 @@ def notes(skipped: Counter | None = None):
         for file in entries:
             name = f"{folder}/{file.name}"
             try:
-                if stat.S_ISDIR(file.lstat().st_mode):
+                info = file.lstat()
+                if stat.S_ISDIR(info.st_mode):
                     skipped["nested_folder"] += 1
                 elif file.suffix.lower() == ".md":
-                    yield name, _body(name)
+                    yield name, file, info
             except Skipped as exc:
                 skipped[str(exc)] += 1
             except OSError:
                 skipped["unreadable"] += 1
+
+
+def notes(skipped: Counter | None = None, *, folders=FOLDERS):
+    if skipped is None:
+        skipped = Counter()
+    for name, _, _ in candidates(skipped, folders):
+        try:
+            yield name, _body(name)
+        except Skipped as exc:
+            skipped[str(exc)] += 1

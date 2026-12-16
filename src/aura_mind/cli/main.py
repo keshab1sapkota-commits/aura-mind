@@ -40,7 +40,11 @@ def main():
     parser = argparse.ArgumentParser(description="Aura Mind · read-only lab")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in [*commands, *catalog()]:
-        sub.add_parser(name)
+        command = sub.add_parser(name)
+        if name == "board":
+            command.add_argument("--receiver")
+        if name == "briefing":
+            command.add_argument("--project")
     for name in ("search", "read"):
         sub.add_parser(name).add_argument("value")
     sub.add_parser("compare").add_argument("texts", nargs=2)
@@ -51,6 +55,10 @@ def main():
         return
     if cmd == "search":
         result = search(args.value)
+    elif cmd == "board":
+        result = requests(args.receiver)
+    elif cmd == "briefing":
+        result = briefing(args.project)
     elif cmd == "read":
         result = read(args.value)
         if result is None:

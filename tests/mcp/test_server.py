@@ -63,7 +63,9 @@ async def test_stdio_isolates_bad_notes_and_reports_only_counts(lab):
     (lab / "wiki/Time.md").write_bytes(header + b"x: !!timestamp soon\n---\nHidden")
     (lab / "wiki/Case.md").write_bytes(header + b"Private: true\n---\nHidden")
     (lab / "projects/Good.md").write_bytes(header + b"---\nFound [[Good]]")
-    (lab / "board/Requests.md").write_bytes(header + b"---\n- [ ] Found")
+    (lab / "board/Requests.md").write_bytes(
+        header + b"---\n## For Mira from Owen\n  - [ ] Found\n## For Owen\n- [ ] Other"
+    )
     child = """
 import sys
 from pathlib import Path
@@ -76,6 +78,15 @@ main()
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as client:
             await client.initialize()
+            assigned = await client.call_tool("aura_crew_read", {"receiver": "Mira"})
+            assert not assigned.isError
+            assert "Found" in str(assigned.content) and "Other" not in str(
+                assigned.content
+            )
+            focused = await client.call_tool("aura_context", {"project": "Unrelated"})
+            assert not focused.isError
+            assert "Good.md" not in str(focused.content)
+            assert "Found" in str(focused.content)
             for name in (
                 "aura_search",
                 "aura_context",

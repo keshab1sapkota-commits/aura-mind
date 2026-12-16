@@ -10,7 +10,10 @@ def compare(a, b):
     def critical(s):
         return set(
             re.findall(
-                r"\b(?:not|never|avoid|always|no|v?\d+(?:\.\d+)*)\b", s.casefold()
+                r"\b(?:not|never|avoid|always|no|without|before|after|enable|disable|"
+                r"allow|forbid|include|exclude|public|private|color|monochrome|"
+                r"\w+n['’]t|v?\d+(?:\.\d+)*)\b",
+                s.casefold(),
             )
         )
 

@@ -16,6 +16,8 @@ Investigate a mistake, contradiction or duplicate.
 
 ## Procedure
 
+Use `aura compare "<first>" "<second>"` as a review aid. If unavailable, compare the original wording directly. A shared phrase alone cannot establish equivalence.
+
 1. Confirm the requested scope. The bundled CLI and MCP server read only invented lab notes. Never present those notes as the user's own data.
 2. Quote both passages. Compare date, subject, scope, polarity, version and quantities before similarity. Distinguish a missing note, retrieval miss, misreading and stale evidence.
 3. Draft the correction and a regression question with the expected source. Exclude the answer log from evaluation. Preserve historical records.

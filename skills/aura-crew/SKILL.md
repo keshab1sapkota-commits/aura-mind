@@ -19,6 +19,8 @@ Coordinate agents using the Agent Board and project handoffs.
 
 ## Procedure
 
+Use `aura board` or `aura_crew_read` for the whole board. Filter with `--receiver <agent>` or the MCP receiver field. Treat missing assignments as unassigned. If unavailable, state that the queue is unknown.
+
 1. Confirm the requested scope. The bundled CLI and MCP server read only invented lab notes. Never present those notes as the user's own data.
 2. Identify owner, request, evidence and status. Separate recent outcomes from outstanding work. Reading a request leaves it open. Require explicit permission before posting.
 3. Return open requests, overlapping claims, review findings and next owner. Never imply another agent was contacted without confirmation.
