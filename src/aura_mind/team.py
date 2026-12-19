@@ -117,7 +117,7 @@ class Room:
                 raise
 
     def snapshot(self, receiver: str | None = None, budget: int | None = None) -> dict:
-        """Read tasks and handoff. Optional receiver filter and compact JSON byte budget."""
+        """Read tasks and handoff only. Pending approvals are unknown. Optional receiver filter and compact JSON byte budget."""
         with self._transaction() as (_, (state, _, _)):
             if receiver:
                 agent = _id(receiver).casefold()

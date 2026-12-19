@@ -29,6 +29,8 @@ async def test_stdio():
             assert "steps" in str(
                 await client.read_resource("aura://analysis/workflow")
             )
+            expand = next(t for t in tools if t.name == "aura_expand")
+            assert not expand.inputSchema.get("properties")
             for t in tools:
                 if t.name == "aura_analyze":
                     result = await client.call_tool(
@@ -46,6 +48,13 @@ async def test_stdio():
                 }.get(t.name, {})
                 result = await client.call_tool(t.name, args)
                 assert not result.isError and result.content
+                if t.name == "aura_expand":
+                    edges = [json.loads(c.text) for c in result.content]
+                    assert any(
+                        e["source"] == "wiki/Harbor.md"
+                        and e["target"] == "projects/Proof.md"
+                        for e in edges
+                    )
                 if t.name == "aura_status":
                     assert json.loads(result.content[0].text)["writes"] is False
                 if t.name == "aura_health":

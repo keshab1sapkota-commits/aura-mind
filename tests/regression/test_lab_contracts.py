@@ -94,3 +94,14 @@ def test_preview_needs_selection_and_evidence():
     assert inspect({}, {}, True, True) == "stale or missing evidence"
     assert preview(None, "b", "b") == "manual review"
     assert preview("a", "b", "a") == "unchanged"
+
+
+def test_long_question_can_use_note_title_with_strong_passage_support(lab):
+    note(lab, "wiki/Memo.md", "Atlas delivery dock is Gate 5.\nAtlas delivery only.")
+    note(lab, "wiki/Other.md", "Atlas delivery dock is Gate 4.")
+    hits = search("Atlas delivery dock assigned dispatch reference memo")
+    assert [(h["path"], h["line"], h["matches"]) for h in hits] == [
+        ("wiki/Memo.md", 5, 3)
+    ]
+    assert search("memo") == []
+    assert search("Atlas memo missing budget catering") == []

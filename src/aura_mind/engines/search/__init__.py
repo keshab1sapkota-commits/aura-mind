@@ -79,7 +79,10 @@ def search(query, limit=5, *, exclude=()):
         for number, terms, plain in index:
             overlap = keys & terms
             # A project name alone is insufficient for a multi-term question.
-            if not overlap or len(overlap) * 2 < len(keys):
+            # A matching note title can break a near miss for a detailed
+            # question. Require independent evidence in the passage itself.
+            title_support = len(keys & plain) >= 3 and bool((keys - terms) & title)
+            if not overlap or (len(overlap) + int(title_support)) * 2 < len(keys):
                 continue
             if (
                 len(keys) > 1
