@@ -2,7 +2,7 @@
 
 Shared Obsidian workflows for Codex, Claude Code and Antigravity.
 
-**0.1.1 · Read-only lab** · 16 skill guides · 53 capabilities mapped · 7 MCP tools
+**0.1.1 · Experimental branch** · 16 skill guides · 53 capabilities mapped
 
 Explore a fictional design project through the CLI or a local MCP client. Ask which palette the team chose, trace the supporting note and find the review still waiting on the board.
 
@@ -26,6 +26,10 @@ Expect three readable notes and four passing searches. See the
 
 ## Explore
 
+The default lab has seven read-only MCP tools. The separate [team lab](docs/team-lab.md)
+lets agents work together on fictional tasks in a local SQLite room. It requires
+explicit selection and never opens an Obsidian vault.
+
 | Area | Available today |
 |---|---|
 | [16 skills](docs/skills/README.md) | Portable workflow instructions and examples. Run `aura crew` or any skill name to read its guide. |
@@ -34,7 +38,9 @@ Expect three readable notes and four passing searches. See the
 | [Installation](docs/installation.md) | Locked Python environment and configuration previews for [agent adapters](docs/agents/README.md) |
 | [Tests](tests/) | Synthetic fixtures, privacy checks, retrieval cases and an end-to-end MCP session |
 
-The skills describe the complete intended workflow. Automated operations currently cover the lab subset above. Live vault access, persistent writes, indexing, agent registration, approval execution and recovery remain disabled. Never put personal notes in the repository.
+The skills describe the intended workflow. Only the lab subset above is implemented.
+Live vault access, automatic registration and vault recovery remain disabled.
+Keep personal data out of both the repository and the team lab.
 
 [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Safety](SECURITY.md) · [Configuration](config/README.md) · [Troubleshooting](docs/troubleshooting.md) · [References](THIRD_PARTY_NOTICES.md)
 

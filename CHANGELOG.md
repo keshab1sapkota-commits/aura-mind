@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased · Team lab
+
+Added opt-in fictional rooms with revision checks, structured handoffs, task completion receipts, and operator-reviewed memory proposals. The default CLI and MCP lab remain read-only.
+
 ## 0.1.1 · Lab reliability
 
 - Isolate malformed or unreadable notes. Reject duplicate YAML properties.

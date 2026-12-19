@@ -1,3 +1,5 @@
+import argparse
+
 from mcp.server.fastmcp import FastMCP
 
 from ..cli.main import status
@@ -8,6 +10,7 @@ from ..engines.graph import graph
 from ..engines.health import check
 from ..engines.search import search
 from ..services import catalog, guide
+from ..team import AGENT_ACTIONS, Room
 
 server = FastMCP(
     "Aura Mind Lab",
@@ -48,4 +51,18 @@ def workflow(skill: str) -> str:
 
 
 def main():
-    server.run(transport="stdio")
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--team", metavar="ROOM", help="Opt into a synthetic collaboration room"
+    )
+    args = parser.parse_args()
+    if args.team is None:
+        return server.run(transport="stdio")
+    room = Room(args.team)
+    workspace = FastMCP(
+        "Aura Mind Team Lab",
+        instructions="Fictional data only. Read the current revision before submitting. Only a human can review proposals outside MCP.",
+    )
+    for action in AGENT_ACTIONS:
+        workspace.tool(name=f"team_{action}")(getattr(room, action))
+    workspace.run(transport="stdio")

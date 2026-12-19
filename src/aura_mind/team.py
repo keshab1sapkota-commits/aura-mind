@@ -1,0 +1,259 @@
+"""Opt-in fictional team rooms. No vault paths, settings or host registration."""
+
+import json
+import re
+import sqlite3
+import stat
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+from .safety.fingerprints import fingerprint
+
+ROOT = Path.home() / ".aura-mind-lab"
+AGENT_ACTIONS = ("snapshot", "search", "assign", "complete", "handoff", "propose")
+
+
+class Conflict(ValueError):
+    """The caller must inspect current state before retrying."""
+
+
+def _id(value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", value
+    ):
+        raise ValueError(
+            "Use a short identifier with letters, digits, underscores or hyphens."
+        )
+    return value
+
+
+def _check_path(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise PermissionError("Linked lab storage is not allowed")
+    if path != ROOT and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+        raise PermissionError("Unsafe lab storage")
+
+
+def _digest(obj):
+    return fingerprint(json.dumps(obj, sort_keys=True).encode())
+
+
+def _state(events):
+    tasks = {}
+    completed = []
+    handoff = {}
+    proposals = {}
+    dispositions = {}
+    for rev, kind, item in events:
+        if kind == "handoff":
+            completed.append(item["done"])
+            handoff = {k: v for k, v in item.items() if k != "done"}
+        elif kind == "assign":
+            tasks[item["id"]] = item
+        elif kind == "complete":
+            tasks[item["id"]] = {**tasks[item["id"]], "reply": item["reply"]}
+            completed.append(f"{item['id']}: {item['reply']}")
+        elif kind == "propose":
+            proposals[rev] = item
+        elif kind in ("approve", "reject"):
+            dispositions[item["proposal"]] = kind
+    state = {
+        "revision": len(events),
+        "handoff": {**handoff, "completed": completed},
+        "open": [t for t in tasks.values() if "reply" not in t],
+        "closed": [t for t in tasks.values() if "reply" in t],
+    }
+    pending = {k: v for k, v in proposals.items() if k not in dispositions}
+    memories = [
+        {"proposal": k, **v}
+        for k, v in proposals.items()
+        if dispositions.get(k) == "approve"
+    ]
+    return state, pending, memories
+
+
+class Room:
+    def __init__(self, name):
+        self.name = _id(name).lower()
+        self.path = ROOT / f"team-{self.name}.sqlite"
+
+    @contextmanager
+    def _transaction(self, write=False):
+        _check_path(ROOT)
+        ROOT.mkdir(mode=0o700, exist_ok=True)
+        for suffix in ("", "-journal", "-wal", "-shm"):
+            _check_path(Path(str(self.path) + suffix))
+        with closing(
+            sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        ) as db:
+            db.execute("PRAGMA journal_mode=PERSIST")
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            try:
+                db.execute(
+                    "CREATE TABLE IF NOT EXISTS events(rev INTEGER PRIMARY KEY,kind TEXT NOT NULL,payload TEXT NOT NULL)"
+                )
+                events = [
+                    (r, k, json.loads(v))
+                    for r, k, v in db.execute(
+                        "SELECT rev,kind,payload FROM events ORDER BY rev"
+                    )
+                ]
+                yield db, _state(events)
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
+
+    def snapshot(self, receiver: str | None = None) -> dict:
+        """Read the handoff, open tasks and completion receipts. Optionally filter by agent."""
+        with self._transaction() as (_, (state, _, _)):
+            if receiver:
+                agent = _id(receiver).casefold()
+                state["open"] = [
+                    t for t in state["open"] if t["receiver"].casefold() == agent
+                ]
+                state["closed"] = [
+                    t
+                    for t in state["closed"]
+                    if agent in (t["sender"].casefold(), t["receiver"].casefold())
+                ]
+            return state
+
+    def search(self, query: str) -> list[dict]:
+        """Find approved memories only, by a phrase in the claim or source."""
+        query = query.strip().casefold()
+        if not query:
+            return []
+        with self._transaction() as (_, (_, _, memories)):
+            return [
+                m
+                for m in memories
+                if query in m["claim"].casefold() or query in m["source"].casefold()
+            ]
+
+    @staticmethod
+    def _append(db, rev, kind, item):
+        db.execute("INSERT INTO events VALUES(?,?,?)", (rev, kind, json.dumps(item)))
+        return {"revision": rev, "event": kind}
+
+    def _submit(self, revision, kind, **item):
+        if any(
+            not isinstance(s, str)
+            or not s.strip()
+            or len(s) > 2000
+            or not s.isprintable()
+            for s in item.values()
+        ):
+            raise ValueError(
+                "Each field must be one nonempty printable line of at most 2000 characters"
+            )
+        for key in ("id", "sender", "receiver", "author"):
+            if key in item:
+                _id(item[key])
+        with self._transaction(True) as (db, (state, _, _)):
+            if type(revision) is not int or state["revision"] != revision:
+                raise Conflict(
+                    "Room changed. Read the latest revision and reconcile before retrying."
+                )
+            if kind == "assign" and any(
+                t["id"].casefold() == item["id"].casefold()
+                for t in state["open"] + state["closed"]
+            ):
+                raise ValueError("Task ID already used")
+            if kind == "complete":
+                task = next((t for t in state["open"] if t["id"] == item["id"]), None)
+                if not task:
+                    raise ValueError("Task missing or already completed")
+                if task["receiver"].casefold() != item["author"].casefold():
+                    raise PermissionError(
+                        "Only the named receiver may complete this task"
+                    )
+            if kind == "propose":
+                item["evidence"] = _digest(state["handoff"])
+            return self._append(db, revision + 1, kind, item)
+
+    def assign(
+        self, revision: int, task: str, sender: str, receiver: str, request: str
+    ) -> dict:
+        """Assign a unique open task at the observed room revision."""
+        return self._submit(
+            revision,
+            "assign",
+            id=task,
+            sender=sender,
+            receiver=receiver,
+            request=request,
+        )
+
+    def complete(self, revision: int, task: str, author: str, reply: str) -> dict:
+        """Close the assigned task and store its reply atomically."""
+        return self._submit(revision, "complete", id=task, author=author, reply=reply)
+
+    def handoff(
+        self,
+        revision: int,
+        author: str,
+        done: str,
+        next_step: str,
+        blocker: str,
+        evidence: str,
+    ) -> dict:
+        """Append a completed step and update the next step, blocker and evidence."""
+        return self._submit(
+            revision,
+            "handoff",
+            author=author,
+            done=done,
+            next_step=next_step,
+            blocker=blocker,
+            evidence=evidence,
+        )
+
+    def propose(self, revision: int, author: str, claim: str, source: str) -> dict:
+        """Stage a fictional claim for human review. The returned revision is its proposal ID."""
+        return self._submit(
+            revision, "propose", author=author, claim=claim, source=source
+        )
+
+    def _review(self, state, pending, number):
+        if number not in pending:
+            raise ValueError("Proposal missing or already reviewed")
+        item = pending[number]
+        view = {
+            "room": self.name,
+            "proposal": number,
+            **item,
+            "handoff": state["handoff"],
+            "stale": item["evidence"] != _digest(state["handoff"]),
+        }
+        return {**view, "digest": _digest(view)}
+
+    def review(self, number):
+        with self._transaction() as (_, (state, pending, _)):
+            return self._review(state, pending, number)
+
+    def pending(self):
+        with self._transaction() as (_, (_, pending, _)):
+            return list(pending)
+
+    def decide(self, number, digest, confirmation):
+        """Operator interface only. Never register this method as an agent tool."""
+        if confirmation not in (f"approve {number}", f"reject {number}"):
+            raise PermissionError("Decision not confirmed")
+        kind = confirmation.split()[0]
+        with self._transaction(True) as (db, (state, pending, _)):
+            view = self._review(state, pending, number)
+            if view["digest"] != digest or (kind == "approve" and view["stale"]):
+                raise Conflict(
+                    "Evidence changed. Review again and replace stale proposals."
+                )
+            return self._append(
+                db, state["revision"] + 1, kind, {"proposal": number, "digest": digest}
+            )

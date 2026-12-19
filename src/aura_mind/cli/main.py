@@ -1,5 +1,6 @@
 import argparse
 import json
+import sqlite3
 import sys
 
 from ..core.vault import read
@@ -11,6 +12,34 @@ from ..engines.health import check
 from ..engines.memory import compare
 from ..engines.search import search
 from ..services import catalog, guide
+from ..team import AGENT_ACTIONS, Room
+
+
+def _team(args):
+    room = Room(args.room)
+    if args.action == "pending":
+        return room.pending()
+    if args.action == "review":
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            raise PermissionError("Use an interactive terminal for review")
+        view = room.review(args.number)
+        print(json.dumps(view, indent=2))
+        decision = input(
+            f"Type approve {args.number} or reject {args.number} to confirm, or Enter to cancel. "
+        )
+        if not decision:
+            return {"event": "cancelled"}
+        return room.decide(args.number, view["digest"], decision)
+    if args.action == "snapshot":
+        return room.snapshot(args.receiver)
+    if args.action == "search":
+        return room.search(args.query)
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8-sig")
+    data = json.load(sys.stdin)
+    if not isinstance(data, dict):
+        raise ValueError("Supply a JSON object on standard input")
+    return getattr(room, args.action)(**data)
 
 
 def status():
@@ -37,7 +66,7 @@ def main():
         "links": graph,
         "test": evaluate,
     }
-    parser = argparse.ArgumentParser(description="Aura Mind · read-only lab")
+    parser = argparse.ArgumentParser(description="Aura Mind · synthetic lab")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in [*commands, *catalog()]:
         command = sub.add_parser(name)
@@ -48,12 +77,28 @@ def main():
     for name in ("search", "read"):
         sub.add_parser(name).add_argument("value")
     sub.add_parser("compare").add_argument("texts", nargs=2)
+    team = sub.add_parser("team", help="Opt-in fictional team workspace")
+    team.add_argument("room")
+    actions = team.add_subparsers(dest="action", required=True)
+    actions.add_parser("pending")
+    actions.add_parser("review").add_argument("number", type=int)
+    for action in AGENT_ACTIONS:
+        command = actions.add_parser(action)
+        if action == "snapshot":
+            command.add_argument("--receiver")
+        elif action == "search":
+            command.add_argument("query")
     args = parser.parse_args()
     cmd = args.command
     if cmd in catalog():
         print(guide(cmd))
         return
-    if cmd == "search":
+    if cmd == "team":
+        try:
+            result = _team(args)
+        except (ValueError, TypeError, OSError, sqlite3.Error, EOFError) as exc:
+            parser.error(str(exc))
+    elif cmd == "search":
         result = search(args.value)
     elif cmd == "board":
         result = requests(args.receiver)

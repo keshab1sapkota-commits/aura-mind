@@ -71,7 +71,7 @@ import sys
 from pathlib import Path
 from aura_mind.core import privacy
 from aura_mind.mcp.server import main
-privacy.LAB = Path(sys.argv[1])
+privacy.LAB = Path(sys.argv.pop(1))
 main()
 """
     params = StdioServerParameters(command=sys.executable, args=["-c", child, str(lab)])

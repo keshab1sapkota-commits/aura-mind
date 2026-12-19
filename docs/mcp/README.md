@@ -12,4 +12,6 @@ Launch the installed aura-mcp executable over stdio. It opens no listener and us
 | aura_crew_read | optional receiver | Open tasks with assignment, source and line number |
 | aura_health | none | Coverage and unresolved simple links |
 
-The resource `aura://skills` lists skills. The prompt `workflow` accepts a short name such as `crew`. There are no write tools.
+The resource `aura://skills` lists skills. The prompt `workflow` accepts a short name such as `crew`. The default server has no write tools.
+
+The separate [team lab](../team-lab.md) uses `aura-mcp --team ROOM` and exposes only six room operations. It cannot approve memories.
