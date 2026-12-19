@@ -4,6 +4,7 @@ import sqlite3
 import sys
 
 from ..core.vault import read
+from ..engines.analysis import HELPERS, analyze
 from ..engines.collaboration import requests
 from ..engines.context import briefing
 from ..engines.evaluation import evaluate
@@ -81,6 +82,11 @@ def main():
     for name in ("search", "read"):
         sub.add_parser(name).add_argument("value")
     sub.add_parser("compare").add_argument("texts", nargs=2)
+    analysis = sub.add_parser(
+        "analyze", help="Check structured fictional evidence on stdin"
+    )
+    analysis.add_argument("skill", choices=sorted(HELPERS))
+    analysis.add_argument("--schema", action="store_true")
     team = sub.add_parser("team", help="Opt-in fictional team workspace")
     team.add_argument("room")
     actions = team.add_subparsers(dest="action", required=True)
@@ -105,7 +111,17 @@ def main():
     if cmd in catalog():
         print(guide(cmd))
         return
-    if cmd == "team":
+    if cmd == "analyze":
+        if args.schema:
+            result = HELPERS[args.skill].model_json_schema()
+        else:
+            try:
+                if hasattr(sys.stdin, "reconfigure"):
+                    sys.stdin.reconfigure(encoding="utf-8-sig")
+                result = analyze(args.skill, json.load(sys.stdin))
+            except (ValueError, RecursionError) as exc:
+                parser.error(str(exc))
+    elif cmd == "team":
         try:
             result = _team(args)
         except (ValueError, TypeError, OSError, sqlite3.Error, EOFError) as exc:
@@ -129,6 +145,13 @@ def main():
     else:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     if cmd in ("check", "doctor") and not result["ok"]:
+        return 1
+    if (
+        cmd == "analyze"
+        and args.skill == "evaluate"
+        and not args.schema
+        and not all(r["passed"] for r in result["results"])
+    ):
         return 1
     if cmd == "test" and not all(x["passed"] for x in result):
         return 1

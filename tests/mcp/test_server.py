@@ -17,6 +17,7 @@ async def test_stdio():
             await client.initialize()
             tools = (await client.list_tools()).tools
             assert {t.name for t in tools} == {
+                "aura_analyze",
                 "aura_search",
                 "aura_read",
                 "aura_health",
@@ -25,7 +26,20 @@ async def test_stdio():
                 "aura_expand",
                 "aura_status",
             }
+            assert "steps" in str(
+                await client.read_resource("aura://analysis/workflow")
+            )
             for t in tools:
+                if t.name == "aura_analyze":
+                    result = await client.call_tool(
+                        t.name,
+                        {"skill": "workflow", "payload": {"steps": [{"id": "export"}]}},
+                    )
+                    assert (
+                        not result.isError
+                        and result.structuredContent["stop_at"] == "export"
+                    )
+                    continue
                 args = {
                     "aura_search": {"query": "Harbor palette"},
                     "aura_read": {"path": "wiki/Harbor.md"},

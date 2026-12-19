@@ -67,13 +67,15 @@ def _entries():
         yield from pool.map(_entry, files)
 
 
-def search(query, limit=5):
+def search(query, limit=5, *, exclude=()):
     keys = _terms(query)
     limit = min(limit, 10)
     if not keys or limit <= 0:
         return []
     ranked = []
     for path, title, index in _entries():
+        if path in exclude:
+            continue
         for number, terms, plain in index:
             overlap = keys & terms
             # A project name alone is insufficient for a multi-term question.

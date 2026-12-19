@@ -1,11 +1,12 @@
 import argparse
 import inspect
-from typing import get_args
+from typing import Any, get_args
 
 from mcp.server.fastmcp import FastMCP
 
 from ..cli.main import status
 from ..core.vault import read
+from ..engines.analysis import HELPERS, analyze
 from ..engines.collaboration import requests
 from ..engines.context import briefing
 from ..engines.graph import graph
@@ -40,6 +41,17 @@ for name, func, description in [
     ("aura_expand", graph, "List lab note relationships"),
 ]:
     server.tool(name=name, description=description)(func)
+
+
+@server.tool()
+def aura_analyze(skill: str, payload: dict) -> dict[str, Any]:
+    """Check fictional challenge, compress, evaluate, ingest, learn, research or workflow data. Read aura://analysis/{skill} for its input schema."""
+    return analyze(skill, payload)
+
+
+@server.resource("aura://analysis/{skill}")
+def analysis_schema(skill: str) -> dict:
+    return HELPERS[skill].model_json_schema()
 
 
 @server.resource("aura://skills")

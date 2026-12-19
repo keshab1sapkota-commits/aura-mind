@@ -10,6 +10,7 @@ Launch the installed aura-mcp executable over stdio. It opens no listener and us
 | aura_expand | none | Simple lab link edges |
 | aura_context | optional project | Open requests and a bounded briefing filtered by project filename |
 | aura_crew_read | optional receiver | Open tasks with assignment, source and line number |
+| aura_analyze | skill, payload | [Read-only evidence checks](../analysis.md) with schemas at `aura://analysis/{skill}` |
 | aura_health | none | Coverage and unresolved simple links |
 
 The resource `aura://skills` lists skills. The prompt `workflow` accepts a short name such as `crew`. The default server has no write tools.

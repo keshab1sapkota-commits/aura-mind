@@ -26,13 +26,14 @@ Expect three readable notes and four passing searches. See the
 
 ## Explore
 
-The default lab has seven read-only MCP tools. The separate [team lab](docs/team-lab.md)
+The default lab has eight read-only MCP tools. The separate [team lab](docs/team-lab.md)
 lets agents work together on fictional tasks in a local SQLite room. It requires
 explicit selection and never opens an Obsidian vault.
 
 | Area | Available today |
 |---|---|
 | [16 skills](docs/skills/README.md) | Portable workflow instructions and examples. Run `aura crew` or any skill name to read its guide. |
+| [Analysis helpers](docs/analysis.md) | Check structured evidence for six skills and score custom retrieval cases |
 | [CLI](docs/getting-started.md) | Lab search, note reading, project context, board, links, comparison and checks |
 | [MCP](docs/mcp/README.md) | Local stdio tools, skill catalog and workflow prompt |
 | [Installation](docs/installation.md) | Locked Python environment and configuration previews for [agent adapters](docs/agents/README.md) |
