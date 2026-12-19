@@ -3,7 +3,7 @@ import json
 import sqlite3
 import sys
 
-from ..core.vault import read
+from ..core.vault import PAGE_CHARS, read_window
 from ..engines.analysis import HELPERS, analyze
 from ..engines.collaboration import requests
 from ..engines.context import briefing
@@ -81,8 +81,13 @@ def main():
             command.add_argument("--receiver")
         if name == "briefing":
             command.add_argument("--project")
-    for name in ("search", "read"):
-        sub.add_parser(name).add_argument("value")
+    sub.add_parser("search").add_argument("value")
+    reader = sub.add_parser("read")
+    reader.add_argument("value")
+    reader.add_argument(
+        "--offset", type=int, default=0, help="Character offset, negative for tail"
+    )
+    reader.add_argument("--limit", type=int, default=PAGE_CHARS)
     sub.add_parser("compare").add_argument("texts", nargs=2)
     analysis = sub.add_parser(
         "analyze", help="Check structured fictional evidence on stdin"
@@ -140,7 +145,10 @@ def main():
     elif cmd == "briefing":
         result = briefing(args.project)
     elif cmd == "read":
-        result = read(args.value)
+        try:
+            result = read_window(args.value, args.offset, args.limit)
+        except ValueError as exc:
+            parser.error(str(exc))
         if result is None:
             parser.error("Unavailable in lab")
     elif cmd == "compare":

@@ -127,11 +127,6 @@ def compact(state, budget):
         "open": tasks,
         "open_count": len(state["open"]),
     }
-    for t in state["open"]:
-        tasks.append({"id": t["id"], "receiver": t["receiver"]})
-        if not fits(out):
-            tasks.pop()
-            break
 
     def add(target, key, text):
         target[key] = text
@@ -148,6 +143,13 @@ def compact(state, budget):
         handoff["completed"].insert(0, step)
         if not fits(out):
             handoff["completed"].pop(0)
+            break
+    if original.get("evidence"):
+        add(handoff, "evidence", original["evidence"])
+    for t in state["open"]:
+        tasks.append({"id": t["id"], "receiver": t["receiver"]})
+        if not fits(out):
+            tasks.pop()
             break
     for task, source in zip(tasks, state["open"]):
         add(task, "request", source["request"])

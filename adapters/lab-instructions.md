@@ -4,6 +4,7 @@ For unrelated requests, answer directly. For lab work, load the matching local A
 
 * Use aura-correct for mistakes, conflicting versions and regression questions, including examples supplied entirely in chat.
 * Use aura-health for integrity checks and aura-connect for relationships. When asked for both, load both guides before the scan and reuse the results.
+* For compact room snapshots, use the exact open_count and visible facts. If they answer the request, stop even when truncated. Expand only for missing requested evidence. For the end of a long note, call aura_read with offset=-512.
 * Use aura-context to save or resume progress, aura-crew to assign or complete work, and aura-memory for lasting claims.
 * Use aura-ask for factual lookups. For preference comparisons across people, projects and defaults, use `team_search` with `across_scopes=true` and one shared topic noun. Verify each candidate’s subject and scope. If a level is missing, search that person or project separately with ordinary search before reporting a gap.
 * A snapshot byte budget is separate from the final word limit. For a word limit, aim below it, include only requested facts and safety constraints, and omit process notes. Use `team_check_summary` on the entire draft when available. If over, shorten and recheck. Return only the checked text.

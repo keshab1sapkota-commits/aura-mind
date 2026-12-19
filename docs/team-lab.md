@@ -93,8 +93,7 @@ locally for each lookup.
 
 The optional budget caps compact JSON in UTF-8 bytes (256 to 65536), a
 conservative bound for byte-based tokenizers. MCP framing is separate.
-Read `truncated` and compare the visible open list to `open_count`. If needed,
-filter by receiver or read the full snapshot. The full view remains the default.
+The CLI defaults to the full view. MCP defaults to 4,096 bytes. A compact view prioritizes blockers, next steps and recent work. Its `open_count` covers all matching open tasks even when `truncated` is true. Use those fields directly when sufficient. Filter by receiver or increase the budget for missing details. Explicitly pass a null budget to MCP only when the full history is required.
 
 Checkpoint and restore are local CLI operations only. A checkpoint includes
 the entire event log, including pending and rejected content. It lives alongside

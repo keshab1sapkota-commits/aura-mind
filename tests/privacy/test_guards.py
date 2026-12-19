@@ -40,7 +40,8 @@ def test_requires_explicit_access(lab, properties):
     [
         "wiki/Bad.name.md",
         "wiki/Don't.md",
-        "wiki/Café.md",
+        "wiki/Name\u202e.md",
+        "wiki/Visible\u200b.md",
         "wiki/Child/Example.md",
         "wiki/../projects/Example.md",
         "other/Example.md",

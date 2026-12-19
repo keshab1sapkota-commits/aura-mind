@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from aura_mind.cli.main import main
+from aura_mind.core.privacy import MAX_BYTES
 from aura_mind.engines.health import check
 
 NOTE = b"---\nstatus: approved\nprivate: false\n---\nSample"
@@ -17,7 +18,7 @@ def test_empty_lab_fails_with_counts_only(lab, command, monkeypatch, capsys):
     (wiki / "Pending.md").write_bytes(NOTE.replace(b"approved", b"pending"))
     (wiki / "Broken.md").write_bytes(b"---\ncreated: 2026-02-30\n---\nSample")
     (wiki / "Bytes.md").write_bytes(b"\xff")
-    (wiki / "Large.md").write_bytes(NOTE.ljust(65537))
+    (wiki / "Large.md").write_bytes(NOTE.ljust(MAX_BYTES + 1))
     (wiki / "Wrong.name.md").write_bytes(NOTE)
     (wiki / "Unmarked.md").write_bytes(b"Sample")
     nested = wiki / "Nested"

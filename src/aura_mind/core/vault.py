@@ -4,7 +4,7 @@ from collections import Counter
 
 import yaml
 
-from .privacy import FOLDERS, Skipped, checked_folder, note_bytes
+from .privacy import FOLDERS, Skipped, checked_folder, note_chunks
 
 
 class _NoteLoader(yaml.SafeLoader):
@@ -18,19 +18,24 @@ class _NoteLoader(yaml.SafeLoader):
         return mapping
 
 
-def _body(path):
-    try:
-        text = note_bytes(path).decode("utf-8-sig").replace("\r\n", "\n")
-    except UnicodeDecodeError as exc:
-        raise Skipped("invalid_encoding") from exc
-    except OSError as exc:
-        raise Skipped("unreadable") from exc
-
-    match = re.match(r"\A---\n(.*?)\n---\n", text, re.DOTALL)
-    if not match:
+def _approved_parts(path):
+    chunks = iter(note_chunks(path))
+    text = ""
+    for piece in chunks:
+        text += piece
+        if len(text) >= 4 and not text.startswith(("---\n", "---\r")):
+            raise Skipped("invalid_metadata")
+        match = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
+        if match:
+            break
+        if len(text) > 65536:
+            raise Skipped("invalid_metadata")
+    else:
+        raise Skipped("invalid_metadata")
+    if len(match[0].encode("utf-8")) > 65536:
         raise Skipped("invalid_metadata")
     try:
-        meta = yaml.load(match[1], Loader=_NoteLoader)
+        meta = yaml.load(match[1].replace("\r\n", "\n"), Loader=_NoteLoader)
     except Exception as exc:
         # Explicit YAML tags can raise arbitrary constructor errors outside YAMLError.
         raise Skipped("invalid_metadata") from exc
@@ -40,7 +45,72 @@ def _body(path):
         raise Skipped("restricted")
     if "superseded_by" in meta:
         raise Skipped("superseded")
-    return "\n" * match[0].count("\n") + text[match.end() :]
+    yield "\n" * match[0].count("\n")
+    carry = text[match.end() :]
+    for piece in chunks:
+        part = carry + piece
+        carry = "\r" if part.endswith("\r") else ""
+        if carry:
+            part = part[:-1]
+        yield part.replace("\r\n", "\n")
+    yield carry
+
+
+def _body(path):
+    try:
+        return "".join(_approved_parts(path))
+    except UnicodeDecodeError as exc:
+        raise Skipped("invalid_encoding") from exc
+    except OSError as exc:
+        raise Skipped("unreadable") from exc
+
+
+PAGE_CHARS = 4096
+
+
+def read_page(path, offset=0, limit=PAGE_CHARS):
+    """Bounded character window. A negative offset selects a window from the end."""
+    if (
+        type(offset) is not int
+        or type(limit) is not int
+        or not 1 <= limit <= PAGE_CHARS
+        or offset < -PAGE_CHARS
+    ):
+        raise ValueError(
+            "Use a nonnegative offset or a tail offset down to -4096, and a limit of 1–4096"
+        )
+    page = ""
+    size = 0
+    try:
+        # Validate even bytes beyond the requested page before returning a result.
+        for piece in _approved_parts(path):
+            if offset < 0:
+                page = (page + piece)[offset:]
+            else:
+                start = max(0, offset - size)
+                page += piece[start : start + limit - len(page)]
+            size += len(piece)
+    except (Skipped, UnicodeDecodeError, OSError):
+        return None
+    if offset < 0:
+        offset = max(0, size + offset)
+        page = page[:limit]
+    end = offset + len(page)
+    return {
+        "text": page,
+        "offset": offset,
+        "total": size,
+        "next_offset": end if end < size else None,
+    }
+
+
+def read_window(path, offset=0, limit=PAGE_CHARS):
+    page = read_page(path, offset, limit)
+    if page is None:
+        return None
+    if not offset and page["next_offset"] is None:
+        return page["text"]
+    return page
 
 
 def read(path):

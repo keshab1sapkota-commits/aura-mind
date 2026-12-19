@@ -1,5 +1,6 @@
-import re
+import codecs
 import stat
+import unicodedata
 from base64 import urlsafe_b64encode
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, files
@@ -7,7 +8,8 @@ from importlib.metadata import PackageNotFoundError, files
 from .config import DATA, LAB
 
 FOLDERS = ("wiki", "projects", "board")
-MAX_BYTES = 65536
+MAX_BYTES = 2 * 1024 * 1024
+CHUNK_BYTES = 16384
 
 
 class Skipped(Exception):
@@ -49,9 +51,32 @@ def _wheel_hash(path):
     raise Skipped("linked")
 
 
-def note_bytes(name):
+def _valid_filename(filename):
+    stem = filename.removesuffix(".md")
+    if not stem or stem == filename or stem.strip() != stem:
+        return False
+    # Letters, combining marks, numbers and pictographs. No path syntax,
+    # hidden control characters, alternate streams or Windows device names.
+    if stem.upper() in {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(prefix + digit for prefix in ("COM", "LPT") for digit in "0123456789¹²³"),
+    }:
+        return False
+    return all(
+        ch in " _-"
+        or unicodedata.category(ch)[0] in "LMN"
+        or unicodedata.category(ch) in {"So", "Sk"}
+        for ch in stem
+    )
+
+
+def note_chunks(name):
+    """Consume to EOF before exposing data. Wheel integrity is checked last."""
     folder, _, filename = name.partition("/")
-    if not re.fullmatch(r"[A-Za-z0-9 _-]+\.md", filename):
+    if not _valid_filename(filename):
         raise Skipped("unsupported_name")
     path = checked_folder(folder) / filename
     info = _inspect(path)
@@ -62,12 +87,19 @@ def note_bytes(name):
     if info.st_size > MAX_BYTES:
         raise Skipped("oversized")
     expected = _wheel_hash(path) if info.st_nlink != 1 else None
+    decoder = codecs.getincrementaldecoder("utf-8-sig")()
+    hasher = sha256() if expected is not None else None
+    size = 0
     with path.open("rb") as stream:
-        raw = stream.read(MAX_BYTES + 1)
-    if len(raw) > MAX_BYTES:
-        raise Skipped("oversized")
-    if expected is not None:
-        digest = urlsafe_b64encode(sha256(raw).digest()).decode("ascii").rstrip("=")
+        while raw := stream.read(CHUNK_BYTES):
+            size += len(raw)
+            if size > MAX_BYTES:
+                raise Skipped("oversized")
+            if hasher is not None:
+                hasher.update(raw)
+            yield decoder.decode(raw)
+    yield decoder.decode(b"", final=True)
+    if hasher is not None:
+        digest = urlsafe_b64encode(hasher.digest()).decode("ascii").rstrip("=")
         if digest != expected:
             raise Skipped("linked")
-    return raw

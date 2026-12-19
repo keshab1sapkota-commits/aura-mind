@@ -21,7 +21,7 @@ A snapshot byte budget is separate from the final word limit. For a word limit, 
 
 Task snapshots omit the proposal queue. Never infer pending approvals from task counts. Report approval status as unknown if asked without separate evidence.
 
-For a bounded team briefing, pass `budget` to `team_snapshot`. Check `truncated` and `open_count` before reporting all tasks accounted for. If needed, filter by receiver or request the full view.
+For a bounded team briefing, pass `budget` to `team_snapshot`. The `open_count` is exact for the selected receiver or room. Truncation signals omitted detail. When the requested count and facts are visible, stop. For a required missing fact, filter by receiver or increase the budget. Request a null budget only if the task requires full history.
 
 In a team room, use `team_snapshot` to distinguish earlier completed work, task replies and pending actions. When asked to save a fictional handoff, use `team_handoff` with the current revision, new completed step, next step, blocker and evidence.
 

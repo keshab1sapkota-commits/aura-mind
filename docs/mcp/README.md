@@ -6,12 +6,18 @@ Launch the installed aura-mcp executable over stdio. It opens no listener and us
 |---|---|---|
 | aura_status | none | Active lab mode |
 | aura_search | query, optional limit | Up to ten candidate lines |
-| aura_read | path | Eligible synthetic note |
+| aura_read | path, optional offset and limit | Up to 4,096 characters of an approved note. Use a negative offset for the end. |
 | aura_expand | none | Simple lab link edges |
 | aura_context | optional project | Open requests and a bounded briefing filtered by project filename |
 | aura_crew_read | optional receiver | Open tasks with assignment, source and line number |
 | aura_analyze | skill, payload | [Read-only evidence checks](../analysis.md) with schemas at `aura://analysis/{skill}` |
 | aura_health | none | Coverage and unresolved simple links |
+
+The reader accepts UTF-8 notes up to 2 MiB with at most 64 KiB of front matter. Filename stems can contain Unicode letters, marks, numbers and pictographs alongside spaces, underscores and hyphens. Folder and link restrictions still apply.
+
+Short notes return text. Longer or offset reads return a JSON page with `text`, `offset`, `total` and `next_offset` in Unicode characters. Continue until `next_offset` is null. For the last 512 characters, use `offset=-512` or `aura read wiki/Example.md --offset -512`. Each page revalidates the file including its metadata and encoding. Use a stable note while paging.
+
+Search requires identifiers and requested emoji to occur on a matching line. A running server caches candidate terms for small notes up to 16 KiB within the first 16,384 candidate paths. Larger notes and overflow paths are scanned without displacing those entries. Every returned match is checked against the current readable note.
 
 The resource `aura://skills` lists skills. The prompt `workflow` accepts a short name such as `crew`. The default server has no write tools.
 
