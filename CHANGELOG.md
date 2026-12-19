@@ -2,6 +2,10 @@
 
 ## Unreleased · Team lab
 
+Added reviewed memory replacements, history, duplicate checks, paginated
+search, compact snapshots and checkpoint restoration into a new room.
+The team MCP server now rejects unexpected fields and type coercion.
+
 Added opt-in fictional rooms with revision checks, structured handoffs, task completion receipts, and operator-reviewed memory proposals. The default CLI and MCP lab remain read-only.
 
 ## 0.1.1 · Lab reliability

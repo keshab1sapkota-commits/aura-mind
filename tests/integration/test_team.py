@@ -190,6 +190,14 @@ main()"""
                 "team_propose",
             }
             args = dict(revision=0, author="Lee", claim="cobalt", source="sample")
+            for bad in (
+                dict(approved=True),
+                dict(revision=False),
+                dict(revision="0"),
+                dict(supersedes=True),
+            ):
+                assert (await client.call_tool("team_propose", {**args, **bad})).isError
+                assert not room.pending()
             assert not (await client.call_tool("team_propose", args)).isError
             assert (await client.call_tool("team_propose", args)).isError
             assert (await client.call_tool("team_decide", {"number": 1})).isError
@@ -200,3 +208,17 @@ main()"""
             assert "cobalt" in str(
                 await client.call_tool("team_search", {"query": "cobalt"})
             )
+            change = dict(args, revision=2, claim="violet", supersedes=1)
+            assert not (await client.call_tool("team_propose", change)).isError
+            room.decide(3, room.review(3)["digest"], "approve 3")
+            for history in (False, True):
+                result = await client.call_tool(
+                    "team_search",
+                    {"query": "cobalt", "history": history, "offset": 0, "limit": 1},
+                )
+                assert (
+                    not result.isError and ("cobalt" in str(result.content)) == history
+                )
+            assert not (
+                await client.call_tool("team_snapshot", {"budget": 512})
+            ).isError

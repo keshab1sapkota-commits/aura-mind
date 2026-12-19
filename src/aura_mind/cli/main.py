@@ -17,6 +17,10 @@ from ..team import AGENT_ACTIONS, Room
 
 def _team(args):
     room = Room(args.room)
+    if args.action == "checkpoint":
+        return room.checkpoint(args.label)
+    if args.action == "restore":
+        return room.restore(args.label, args.destination)
     if args.action == "pending":
         return room.pending()
     if args.action == "review":
@@ -31,9 +35,9 @@ def _team(args):
             return {"event": "cancelled"}
         return room.decide(args.number, view["digest"], decision)
     if args.action == "snapshot":
-        return room.snapshot(args.receiver)
+        return room.snapshot(args.receiver, args.budget)
     if args.action == "search":
-        return room.search(args.query)
+        return room.search(args.query, args.limit, args.offset, args.history)
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8-sig")
     data = json.load(sys.stdin)
@@ -81,13 +85,21 @@ def main():
     team.add_argument("room")
     actions = team.add_subparsers(dest="action", required=True)
     actions.add_parser("pending")
+    actions.add_parser("checkpoint").add_argument("label")
+    restore = actions.add_parser("restore")
+    restore.add_argument("label")
+    restore.add_argument("destination")
     actions.add_parser("review").add_argument("number", type=int)
     for action in AGENT_ACTIONS:
         command = actions.add_parser(action)
         if action == "snapshot":
             command.add_argument("--receiver")
+            command.add_argument("--budget", type=int)
         elif action == "search":
             command.add_argument("query")
+            command.add_argument("--limit", type=int, default=10)
+            command.add_argument("--offset", type=int, default=0)
+            command.add_argument("--history", action="store_true")
     args = parser.parse_args()
     cmd = args.command
     if cmd in catalog():
@@ -112,7 +124,10 @@ def main():
         result = compare(*args.texts)
     else:
         result = commands[cmd]()
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    if cmd == "team" and args.action == "snapshot" and args.budget is not None:
+        print(json.dumps(result, separators=(",", ":"), ensure_ascii=False))
+    else:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
     if cmd in ("check", "doctor") and not result["ok"]:
         return 1
     if cmd == "test" and not all(x["passed"] for x in result):

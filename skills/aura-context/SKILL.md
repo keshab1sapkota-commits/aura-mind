@@ -17,6 +17,8 @@ Start, resume or wrap up a project session.
 
 ## Procedure
 
+For a bounded team briefing, pass `budget` to `team_snapshot`. Check `truncated` and `open_count` before reporting all tasks accounted for. If needed, filter by receiver or request the full view.
+
 In a team room, use `team_snapshot` to distinguish earlier completed work, task replies and pending actions. When asked to save a fictional handoff, use `team_handoff` with the current revision, new completed step, next step, blocker and evidence.
 
 Use `aura briefing --project "<name>"` or `aura_context` with the project name. If truncated, check the board and shortened notes separately. If unavailable, ask for a handoff.

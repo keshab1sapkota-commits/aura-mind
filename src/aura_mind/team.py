@@ -8,6 +8,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from .safety.fingerprints import fingerprint
+from .team_views import claim_key, compact, ranked
 
 ROOT = Path.home() / ".aura-mind-lab"
 AGENT_ACTIONS = ("snapshot", "search", "assign", "complete", "handoff", "propose")
@@ -76,6 +77,10 @@ def _state(events):
         for k, v in proposals.items()
         if dispositions.get(k) == "approve"
     ]
+    by_id = {m["proposal"]: m for m in memories}
+    for m in memories:
+        if "supersedes" in m:
+            by_id[m["supersedes"]]["superseded_by"] = m["proposal"]
     return state, pending, memories
 
 
@@ -111,8 +116,8 @@ class Room:
                 db.rollback()
                 raise
 
-    def snapshot(self, receiver: str | None = None) -> dict:
-        """Read the handoff, open tasks and completion receipts. Optionally filter by agent."""
+    def snapshot(self, receiver: str | None = None, budget: int | None = None) -> dict:
+        """Read tasks and handoff. Optional receiver filter and compact JSON byte budget."""
         with self._transaction() as (_, (state, _, _)):
             if receiver:
                 agent = _id(receiver).casefold()
@@ -124,26 +129,21 @@ class Room:
                     for t in state["closed"]
                     if agent in (t["sender"].casefold(), t["receiver"].casefold())
                 ]
-            return state
+            return state if budget is None else compact(state, budget)
 
-    def search(self, query: str) -> list[dict]:
-        """Find approved memories only, by a phrase in the claim or source."""
-        query = query.strip().casefold()
-        if not query:
-            return []
+    def search(
+        self, query: str, limit: int = 10, offset: int = 0, history: bool = False
+    ) -> list[dict]:
+        """Find current approved memories by terms. Set history for replaced versions."""
         with self._transaction() as (_, (_, _, memories)):
-            return [
-                m
-                for m in memories
-                if query in m["claim"].casefold() or query in m["source"].casefold()
-            ]
+            return ranked(memories, query, limit, offset, history)
 
     @staticmethod
     def _append(db, rev, kind, item):
         db.execute("INSERT INTO events VALUES(?,?,?)", (rev, kind, json.dumps(item)))
         return {"revision": rev, "event": kind}
 
-    def _submit(self, revision, kind, **item):
+    def _submit(self, revision, kind, supersedes=None, **item):
         if any(
             not isinstance(s, str)
             or not s.strip()
@@ -157,7 +157,7 @@ class Room:
         for key in ("id", "sender", "receiver", "author"):
             if key in item:
                 _id(item[key])
-        with self._transaction(True) as (db, (state, _, _)):
+        with self._transaction(True) as (db, (state, pending, memories)):
             if type(revision) is not int or state["revision"] != revision:
                 raise Conflict(
                     "Room changed. Read the latest revision and reconcile before retrying."
@@ -176,7 +176,33 @@ class Room:
                         "Only the named receiver may complete this task"
                     )
             if kind == "propose":
+                current = {
+                    m["proposal"]: m for m in memories if "superseded_by" not in m
+                }
+                if supersedes is not None:
+                    if type(supersedes) is not int or supersedes not in current:
+                        raise ValueError(
+                            "Replacement requires a current approved proposal ID"
+                        )
+                    item["supersedes"] = supersedes
                 item["evidence"] = _digest(state["handoff"])
+                key = claim_key(item["claim"])
+                for number, existing in (current | pending).items():
+                    if number in pending and existing["evidence"] != item["evidence"]:
+                        continue
+                    if (
+                        existing["source"] == item["source"]
+                        and (
+                            number in current
+                            or existing.get("supersedes") == supersedes
+                        )
+                        and key == claim_key(existing["claim"])
+                    ):
+                        return {
+                            "revision": revision,
+                            "event": "duplicate",
+                            "duplicate_of": number,
+                        }
             return self._append(db, revision + 1, kind, item)
 
     def assign(
@@ -216,13 +242,25 @@ class Room:
             evidence=evidence,
         )
 
-    def propose(self, revision: int, author: str, claim: str, source: str) -> dict:
-        """Stage a fictional claim for human review. The returned revision is its proposal ID."""
+    def propose(
+        self,
+        revision: int,
+        author: str,
+        claim: str,
+        source: str,
+        supersedes: int | None = None,
+    ) -> dict:
+        """Stage a claim for review. Use supersedes for replacements. Duplicates return the prior ID."""
         return self._submit(
-            revision, "propose", author=author, claim=claim, source=source
+            revision,
+            "propose",
+            author=author,
+            claim=claim,
+            source=source,
+            supersedes=supersedes,
         )
 
-    def _review(self, state, pending, number):
+    def _review(self, state, pending, memories, number):
         if number not in pending:
             raise ValueError("Proposal missing or already reviewed")
         item = pending[number]
@@ -233,23 +271,71 @@ class Room:
             "handoff": state["handoff"],
             "stale": item["evidence"] != _digest(state["handoff"]),
         }
+        if "supersedes" in item:
+            old = next(m for m in memories if m["proposal"] == item["supersedes"])
+            view["replaces"] = old
+            view["stale"] |= "superseded_by" in old
         return {**view, "digest": _digest(view)}
 
     def review(self, number):
-        with self._transaction() as (_, (state, pending, _)):
-            return self._review(state, pending, number)
+        with self._transaction() as (_, (state, pending, memories)):
+            return self._review(state, pending, memories, number)
 
     def pending(self):
         with self._transaction() as (_, (_, pending, _)):
             return list(pending)
+
+    def _checkpoint_path(self, label):
+        return ROOT / f"checkpoint.{self.name}.{_id(label).lower()}.json"
+
+    def checkpoint(self, label):
+        """Operator only. Capture one consistent revision without overwriting."""
+        path = self._checkpoint_path(label)
+        if not self.path.exists():
+            raise ValueError("Missing source room")
+        with self._transaction() as (db, (state, _, _)):
+            events = list(
+                db.execute("SELECT rev,kind,payload FROM events ORDER BY rev")
+            )
+        data = {"format": 1, "room": self.name, "events": events}
+        with path.open("x", encoding="utf-8") as f:
+            json.dump({"data": data, "digest": _digest(data)}, f)
+        return {"checkpoint": path.name, "revision": state["revision"]}
+
+    def restore(self, label, destination):
+        """Fork a verified checkpoint into a new room, preserving the original."""
+        target = Room(destination)
+        if target.name == self.name:
+            raise ValueError("Restore requires a new room")
+        path = self._checkpoint_path(label)
+        _check_path(ROOT)
+        _check_path(path)
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(bundle, dict) or not isinstance(bundle.get("data"), dict):
+            raise ValueError("Invalid checkpoint")
+        data = bundle["data"]
+        if (
+            bundle.get("digest") != _digest(data)
+            or data.get("format") != 1
+            or data.get("room") != self.name
+        ):
+            raise ValueError("Damaged or mismatched checkpoint")
+        target.path.touch(exist_ok=False)
+        with target._transaction(True) as (db, (state, _, _)):
+            if state["revision"]:
+                raise Conflict("Destination already in use")
+            db.executemany("INSERT INTO events VALUES(?,?,?)", data["events"])
+            if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ValueError("Database integrity check failed")
+        return {"room": target.name, "revision": len(data["events"])}
 
     def decide(self, number, digest, confirmation):
         """Operator interface only. Never register this method as an agent tool."""
         if confirmation not in (f"approve {number}", f"reject {number}"):
             raise PermissionError("Decision not confirmed")
         kind = confirmation.split()[0]
-        with self._transaction(True) as (db, (state, pending, _)):
-            view = self._review(state, pending, number)
+        with self._transaction(True) as (db, (state, pending, memories)):
+            view = self._review(state, pending, memories, number)
             if view["digest"] != digest or (kind == "approve" and view["stale"]):
                 raise Conflict(
                     "Evidence changed. Review again and replace stale proposals."

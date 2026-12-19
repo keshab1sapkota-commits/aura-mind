@@ -17,6 +17,8 @@ Classify a proposed memory or trace how it changed.
 
 ## Procedure
 
+When replacing a decision, cite the current proposal ID in `supersedes` and check its source. If the result includes `duplicate_of`, report the existing proposal instead of claiming a new one. Use `history` for prior versions.
+
 In an explicitly selected team room, check `team_search` for approved claims. When asked to queue a fictional proposal, read `team_snapshot` and use `team_propose` with that revision, claim and source. Report the proposal ID and pending status. Never approve it yourself.
 
 1. Confirm the requested scope. Use only fictional lab data. Never present those notes as the user's own data.

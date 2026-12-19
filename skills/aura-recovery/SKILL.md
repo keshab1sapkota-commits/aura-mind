@@ -16,6 +16,8 @@ Assess how to reverse an identified operation safely.
 
 ## Procedure
 
+For an explicitly requested synthetic team checkpoint, use `aura team ROOM checkpoint LABEL`. Restore with `aura team ROOM restore LABEL NEWROOM`, then compare both snapshots. Preserve the original and never overwrite a room.
+
 1. Confirm the requested scope. Use only fictional lab data. Never present those notes as the user's own data.
 2. Compare known before, after and current versions per target. Stop on missing evidence, intervening edits or unclear ownership. Keep external jobs separate.
 3. Preview restore, unchanged and conflict cases. Never delete or overwrite. No live recovery is available in this release.
