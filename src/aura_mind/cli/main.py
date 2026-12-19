@@ -38,7 +38,9 @@ def _team(args):
     if args.action == "snapshot":
         return room.snapshot(args.receiver, args.budget)
     if args.action == "search":
-        return room.search(args.query, args.limit, args.offset, args.history)
+        return room.search(
+            args.query, args.limit, args.offset, args.history, args.across_scopes
+        )
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8-sig")
     data = json.load(sys.stdin)
@@ -106,6 +108,11 @@ def main():
             command.add_argument("--limit", type=int, default=10)
             command.add_argument("--offset", type=int, default=0)
             command.add_argument("--history", action="store_true")
+            command.add_argument(
+                "--across-scopes",
+                action="store_true",
+                help="Find labeled preference candidates by shared topic",
+            )
     args = parser.parse_args()
     cmd = args.command
     if cmd in catalog():

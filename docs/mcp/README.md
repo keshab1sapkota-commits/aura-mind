@@ -15,4 +15,4 @@ Launch the installed aura-mcp executable over stdio. It opens no listener and us
 
 The resource `aura://skills` lists skills. The prompt `workflow` accepts a short name such as `crew`. The default server has no write tools.
 
-The separate [team lab](../team-lab.md) uses `aura-mcp --team ROOM` and exposes only six room operations. It cannot approve memories.
+The separate [team lab](../team-lab.md) uses `aura-mcp --team ROOM` and exposes seven room operations. It cannot approve memories.

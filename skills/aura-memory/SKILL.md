@@ -17,6 +17,10 @@ Classify a proposed memory or trace how it changed.
 
 ## Procedure
 
+Read the proposal ID from `proposal` and its review state from `status` on the receipt. Report both. Check equivalent units and quantities, including dozens, before submitting. Preserve negations, project, item, unit and source.
+
+For preference comparisons across people, projects and defaults, use `team_search` with `across_scopes=true` and one shared topic noun. Verify each candidate’s subject and scope. If a level is missing, search that person or project separately with ordinary search before reporting a gap.
+
 When replacing a decision, cite the current proposal ID in `supersedes` and check its source. If the result includes `duplicate_of`, report the existing proposal instead of claiming a new one. Use `history` for prior versions.
 
 In an explicitly selected team room, check `team_search` for approved claims. When asked to queue a fictional proposal, read `team_snapshot` and use `team_propose` with that revision, claim and source. Report the proposal ID and pending status. Never approve it yourself.

@@ -35,12 +35,19 @@ It uses the same fields as the example. No host configuration changes are requir
 
 | Tool | Behavior |
 |---|---|
+| team_check_summary | Count whitespace-separated words in the entire supplied draft against a positive `max_words`. Returns `words`, `within_limit` and `over_by`. No draft is stored. |
 | team_snapshot | Read revision, handoff and task history. Optional receiver filters tasks. Supply budget for compact context. |
 | team_assign | Post a new unique task. |
 | team_complete | Close an existing open task and store its reply in the same transaction. Use its exact ID. |
 | team_handoff | Add a completed step and replace next step, blocker and evidence. Earlier completions remain. |
 | team_propose | Stage a claim with a source. Supply supersedes to replace a specific approved proposal after review. |
 | team_search | Find current approved claims by query. Optional limit, offset and history control the page. |
+
+A new proposal receipt includes `proposal` and `status` (pending). A duplicate receipt reports the existing ID in both `proposal` and `duplicate_of`, along with its current status. The revision is the room version and can differ from the existing proposal ID.
+
+Ordinary searches require every query term. For preference comparisons use `team_search` with `across_scopes=true` or `aura team demo search preview --across-scopes`. Supply a shared topic. This mode returns candidates whose claims contain a scope label (scope, personal, project or global) and at least one topic word or a simple plural ending in s. Check the returned text for applicable subjects and exceptions. For unlabeled claims, search each subject separately. Use the ordinary mode for exact project and ID lookups.
+
+The compact snapshot budget measures bytes. For a final answer with a word limit, send the complete draft and limit to `team_check_summary` or pipe a JSON object with `text` and `max_words` to `aura team demo check_summary`. Shorten overlong drafts and check again. The host controls the final answer.
 
 An answer alone does not close a task. Call team_complete once with the reply.
 If another writer moved the revision, keep your draft, reread the snapshot
@@ -65,7 +72,7 @@ both proposal IDs and links them. Without a replacement ID, two contradictory
 claims can remain current. Check the evidence before requesting replacement.
 
 For the same source, repeated wording and common English per-unit quantity
-patterns can return `duplicate_of` without changing the revision. The matcher
+patterns (including one through twelve dozen in words) can return `duplicate_of` without changing the revision. The matcher
 keeps different quantities, units and projects separate. It cannot recognize
 every paraphrase. Review ambiguous cases yourself.
 

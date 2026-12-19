@@ -17,6 +17,8 @@ Start, resume or wrap up a project session.
 
 ## Procedure
 
+A snapshot byte budget is separate from the final word limit. For a word limit, aim below it, include only requested facts and safety constraints, and omit process notes. Use `team_check_summary` on the entire draft when available. If over, shorten and recheck. Return only the checked text.
+
 Task snapshots omit the proposal queue. Never infer pending approvals from task counts. Report approval status as unknown if asked without separate evidence.
 
 For a bounded team briefing, pass `budget` to `team_snapshot`. Check `truncated` and `open_count` before reporting all tasks accounted for. If needed, filter by receiver or request the full view.

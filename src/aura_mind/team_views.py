@@ -6,12 +6,21 @@ import re
 # Preserve scope and unit roles even when the sentence puts the amount first.
 _SCOPE = r"(?P<scope>[a-z]+)"
 _OBJECT = r"(?P<object>[a-z]+)"
-_AMOUNT = r"(?P<number>[0-9]+) (?P<material>[a-z]+)"
-_VERB = r"(?:requires|needs|uses)"
+_DOZENS = {
+    word: str(n * 12)
+    for n, word in enumerate(
+        "one two three four five six seven eight nine ten eleven twelve".split(), 1
+    )
+}
+_DOZENS["a"] = "12"
+_COUNT = "|".join(_DOZENS)
+_AMOUNT = rf"(?P<number>[0-9]+|(?:{_COUNT}|[0-9]{{1,3}}) dozen) (?P<material>[a-z]+)"
+_VERB = r"(?:requires|needs|uses|takes)"
 _EACH = r"(?:every|each)"
 _QUANTITIES = [
     re.compile(pattern)
     for pattern in (
+        rf"(?:a|an|each|every) {_OBJECT} for (?:the )?{_SCOPE}(?: project)? {_VERB} {_AMOUNT}",
         rf"{_EACH} {_SCOPE} {_OBJECT} {_VERB} {_AMOUNT}",
         rf"{_EACH} {_OBJECT} (?:in|of) (?:the )?{_SCOPE}(?: project)? {_VERB} {_AMOUNT}",
         rf"(?:the )?{_SCOPE}(?: project)? {_VERB} {_AMOUNT} (?:per|for {_EACH}) {_OBJECT}",
@@ -27,17 +36,31 @@ def claim_key(text):
     for pattern in _QUANTITIES:
         match = pattern.fullmatch(text.casefold())
         if match:
+            number = match["number"]
+            if number.endswith(" dozen"):
+                count = number.removesuffix(" dozen")
+                number = str(12 * int(count)) if count.isdigit() else _DOZENS[count]
             return (
                 "quantity",
                 match["scope"],
                 match["object"],
-                match["number"],
+                number,
                 match["material"],
             )
     return ("literal", text)
 
 
-def ranked(memories, query, limit, offset, history):
+def scope_matches(keys, claim):
+    """Match topic candidates across explicitly labeled scopes, without source-only hits."""
+    words = set(re.findall(r"\w+", claim))
+    if not words.intersection({"scope", "personal", "global", "project"}):
+        return set()
+    return {
+        key for key in keys if key in words or (key.isalpha() and key + "s" in words)
+    }
+
+
+def ranked(memories, query, limit, offset, history, across_scopes=False):
     if (
         type(limit) is not int
         or not 1 <= limit <= 50
@@ -49,25 +72,31 @@ def ranked(memories, query, limit, offset, history):
     keys = set(re.findall(r"\w+", phrase))
     if not keys:
         return []
+    if type(across_scopes) is not bool:
+        raise ValueError("Invalid scope flag")
     hits = []
     for m in memories:
         if not history and "superseded_by" in m:
             continue
         claim = m["claim"].casefold()
         source = m["source"].casefold()
-        if any(key not in claim and key not in source for key in keys):
-            continue
-        words = set(re.findall(r"\w+", claim + " " + source))
         exact = phrase in claim or phrase in source
-        if not keys.issubset(words) and not (
-            exact and len(keys) == 1 and phrase.isalpha()
-        ):
-            continue
+        if across_scopes:
+            matched = scope_matches(keys, claim)
+            if not matched:
+                continue
+        else:
+            if any(key not in claim and key not in source for key in keys):
+                continue
+            words = set(re.findall(r"\w+", claim + " " + source))
+            matched = keys.intersection(words)
+            if matched != keys and not (exact and len(keys) == 1 and phrase.isalpha()):
+                continue
         score = (
             "superseded_by" not in m,
             phrase == claim,
             exact,
-            len(keys.intersection(words)),
+            len(matched),
             m["proposal"],
         )
         hits.append((score, m))

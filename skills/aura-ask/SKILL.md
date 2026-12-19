@@ -15,6 +15,8 @@ Find prior work and answer questions with verifiable citations.
 
 ## Procedure
 
+For preference comparisons across people, projects and defaults, use `team_search` with `across_scopes=true` and one shared topic noun. Verify each candidate’s subject and scope. If a level is missing, search that person or project separately with ordinary search before reporting a gap.
+
 Start with two or three distinctive terms and verify the returned path exactly. Only if the search succeeds with zero hits, try one shorter query. Stop when the requested fact is verified. For a service outage, stop after the first error across all paths. Never probe the filesystem or repeat searches to work around it. Label any excerpt as unverified. A single unavailable note does not establish a service outage.
 
 Use `aura search "<question>"` or `aura_search`, then verify the source with `aura read <path>` or `aura_read`. If unavailable, state that retrieval could not be verified.

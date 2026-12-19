@@ -14,6 +14,8 @@ Condense historical records into traceable summaries.
 
 ## Procedure
 
+A snapshot byte budget is separate from the final word limit. For a word limit, aim below it, include only requested facts and safety constraints, and omit process notes. Use `team_check_summary` on the entire draft when available. If over, shorten and recheck. Return only the checked text.
+
 1. Confirm the requested scope. Use only fictional lab data. Never present those notes as the user's own data.
 2. Identify the covered interval and every source ID. Preserve outcomes, uncertainties and disagreements. Trace numbers to original entries and avoid double counting.
 3. Give a short summary with an entry-to-source map. Preserve every original.

@@ -183,6 +183,7 @@ main()"""
             names = {t.name for t in (await client.list_tools()).tools}
             assert names == {
                 "team_snapshot",
+                "team_check_summary",
                 "team_search",
                 "team_assign",
                 "team_complete",
@@ -198,7 +199,28 @@ main()"""
             ):
                 assert (await client.call_tool("team_propose", {**args, **bad})).isError
                 assert not room.pending()
-            assert not (await client.call_tool("team_propose", args)).isError
+            checked = await client.call_tool(
+                "team_check_summary", {"text": "keep this short", "max_words": 2}
+            )
+            assert not checked.isError
+            assert json.loads(checked.content[0].text) == {
+                "words": 3,
+                "within_limit": False,
+                "over_by": 1,
+            }
+            assert (
+                await client.call_tool(
+                    "team_check_summary", {"text": "sample", "max_words": True}
+                )
+            ).isError
+            receipt = await client.call_tool("team_propose", args)
+            assert not receipt.isError
+            assert json.loads(receipt.content[0].text) == {
+                "revision": 1,
+                "event": "propose",
+                "proposal": 1,
+                "status": "pending",
+            }
             assert (await client.call_tool("team_propose", args)).isError
             assert (await client.call_tool("team_decide", {"number": 1})).isError
             assert "cobalt" not in str(
@@ -208,6 +230,14 @@ main()"""
             assert "cobalt" in str(
                 await client.call_tool("team_search", {"query": "cobalt"})
             )
+            duplicate = await client.call_tool("team_propose", {**args, "revision": 2})
+            assert json.loads(duplicate.content[0].text) == {
+                "revision": 2,
+                "event": "duplicate",
+                "duplicate_of": 1,
+                "proposal": 1,
+                "status": "approved",
+            }
             change = dict(args, revision=2, claim="violet", supersedes=1)
             assert not (await client.call_tool("team_propose", change)).isError
             room.decide(3, room.review(3)["digest"], "approve 3")
@@ -219,6 +249,12 @@ main()"""
                 assert (
                     not result.isError and ("cobalt" in str(result.content)) == history
                 )
+            room.propose(4, "Lee", "Project scope: cobalt covers", "Paper")
+            room.decide(5, room.review(5)["digest"], "approve 5")
+            found = await client.call_tool(
+                "team_search", {"query": "cover material", "across_scopes": True}
+            )
+            assert not found.isError and "cobalt covers" in str(found.content)
             assert not (
                 await client.call_tool("team_snapshot", {"budget": 512})
             ).isError

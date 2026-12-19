@@ -11,7 +11,15 @@ from .safety.fingerprints import fingerprint
 from .team_views import claim_key, compact, ranked
 
 ROOT = Path.home() / ".aura-mind-lab"
-AGENT_ACTIONS = ("snapshot", "search", "assign", "complete", "handoff", "propose")
+AGENT_ACTIONS = (
+    "snapshot",
+    "search",
+    "assign",
+    "complete",
+    "handoff",
+    "propose",
+    "check_summary",
+)
 
 
 class Conflict(ValueError):
@@ -131,12 +139,30 @@ class Room:
                 ]
             return state if budget is None else compact(state, budget)
 
+    def check_summary(self, text: str, max_words: int) -> dict:
+        """Check the entire final draft against a word limit. Shorten and recheck if over. Never stores the draft."""
+        if type(max_words) is not int or max_words < 1:
+            raise ValueError("Supply a positive word limit")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Supply a summary draft")
+        words = len(text.split())
+        return {
+            "words": words,
+            "within_limit": words <= max_words,
+            "over_by": max(0, words - max_words),
+        }
+
     def search(
-        self, query: str, limit: int = 10, offset: int = 0, history: bool = False
+        self,
+        query: str,
+        limit: int = 10,
+        offset: int = 0,
+        history: bool = False,
+        across_scopes: bool = False,
     ) -> list[dict]:
-        """Find current approved memories by terms. Set history for replaced versions."""
+        """Search approved memories by all terms. For personal, project and global preferences set across_scopes=true with a shared topic. It returns partial topic candidates, so verify each scope. Set history for replaced versions."""
         with self._transaction() as (_, (_, _, memories)):
-            return ranked(memories, query, limit, offset, history)
+            return ranked(memories, query, limit, offset, history, across_scopes)
 
     @staticmethod
     def _append(db, rev, kind, item):
@@ -202,8 +228,13 @@ class Room:
                             "revision": revision,
                             "event": "duplicate",
                             "duplicate_of": number,
+                            "proposal": number,
+                            "status": "pending" if number in pending else "approved",
                         }
-            return self._append(db, revision + 1, kind, item)
+            receipt = self._append(db, revision + 1, kind, item)
+            if kind == "propose":
+                receipt.update(proposal=revision + 1, status="pending")
+            return receipt
 
     def assign(
         self, revision: int, task: str, sender: str, receiver: str, request: str
@@ -250,7 +281,7 @@ class Room:
         source: str,
         supersedes: int | None = None,
     ) -> dict:
-        """Stage a claim for review. Use supersedes for replacements. Duplicates return the prior ID."""
+        """Stage a claim for human review. Report proposal and status from this receipt. Use supersedes for replacements. Duplicates return the existing ID and status."""
         return self._submit(
             revision,
             "propose",

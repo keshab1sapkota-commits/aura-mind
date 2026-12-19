@@ -148,3 +148,72 @@ def test_budget_overflow_signals_omitted_tasks(room):
     state = room.snapshot(budget=256)
     assert len(state["open"]) < state["open_count"] == 20
     assert state["truncated"]
+
+
+def test_dozen_equivalence_and_receipts(room):
+    receipt = room.propose(0, "Lee", "Orbit uses 24 sheets per kit.", "Order B")
+    assert receipt == dict(revision=1, event="propose", proposal=1, status="pending")
+    for claim in [
+        "A kit for Orbit takes two dozen sheets.",
+        "Each Orbit kit needs 2 dozen sheets.",
+    ]:
+        assert room.propose(1, "Bo", claim, "Order B") == dict(
+            revision=1, event="duplicate", duplicate_of=1, proposal=1, status="pending"
+        )
+    approve(room, 1)
+    assert (
+        room.propose(2, "Bo", "A kit for Orbit takes two dozen sheets.", "Order B")[
+            "status"
+        ]
+        == "approved"
+    )
+    for claim, source in [
+        ("A kit for Orbit takes three dozen sheets.", "Order B"),
+        ("A kit for Nova takes two dozen sheets.", "Order B"),
+        ("A kit for Orbit takes two dozen pages.", "Order B"),
+        ("A kit for Orbit does not take two dozen sheets.", "Order B"),
+        ("A crate for Orbit takes two dozen sheets.", "Order B"),
+        ("A kit for Orbit takes two dozen sheets.", "Order C"),
+    ]:
+        assert (
+            room.propose(room.snapshot()["revision"], "Lee", claim, source)["event"]
+            == "propose"
+        )
+    assert len(room.pending()) == 6
+
+
+def test_scope_search_is_opt_in_and_respects_history(room):
+    for i, claim in enumerate(
+        [
+            "Personal scope: compact previews",
+            "Project scope: wide previews",
+            "Global default preview is square",
+            "Project scope: tall previews",
+            "Unlabeled preview",
+        ]
+    ):
+        room.propose(i * 2, "Lee", claim, "preview", supersedes=3 if i == 3 else None)
+        approve(room, i * 2 + 1)
+    room.propose(10, "Lee", "Global preview draft", "pending")
+    assert not room.search("preview shape")
+    hits = room.search("preview shape", across_scopes=True)
+    assert {x["proposal"] for x in hits} == {1, 5, 7}
+    assert room.search("preview", across_scopes=True, limit=1, offset=1) == hits[1:2]
+    assert len(room.search("preview", across_scopes=True, history=True)) == 4
+    assert not room.search("previewer", across_scopes=True)
+    assert not room.search("unrelated", across_scopes=True)
+
+
+def test_summary_check_counts_full_draft_and_never_writes(room):
+    assert room.check_summary("Title\nOne two", 3) == dict(
+        words=3, within_limit=True, over_by=0
+    )
+    assert room.check_summary("word " * 71, 70) == dict(
+        words=71, within_limit=False, over_by=1
+    )
+    for words in [False, 0, -1]:
+        with pytest.raises(ValueError):
+            room.check_summary("draft", words)
+    with pytest.raises(ValueError):
+        room.check_summary(" ", 4)
+    assert not room.path.exists()
