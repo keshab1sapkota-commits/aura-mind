@@ -56,9 +56,11 @@ for name, func, description in [
 
 
 @server.tool()
-def aura_expand() -> list[dict]:
-    """List visible relationships. Use resolved paths exactly and check source lines for unresolved links."""
-    return graph()
+def aura_expand(
+    path: str | None = None, offset: int = 0, limit: int = 100
+) -> list[dict]:
+    """Get outgoing links for one exact source path. Omit path for all sources. Page by offset, up to 100 edges per call. Check source lines for unresolved links."""
+    return graph(path=path, offset=offset, limit=min(limit, 100))
 
 
 @server.tool()

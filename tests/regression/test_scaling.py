@@ -16,23 +16,78 @@ from aura_mind.mcp.server import TeamServer, aura_read
 HEADER = b"---\nstatus: approved\nprivate: false\n---\n"
 
 
-def test_repeated_scan_keeps_ten_thousand_entries(monkeypatch):
+def test_repeated_scan_keeps_fifty_thousand_entries(monkeypatch, lab):
     stamp = SimpleNamespace(
         st_ino=1, st_size=100, st_mtime_ns=1, st_ctime_ns=1, st_nlink=1
     )
-    paths = [(f"wiki/Item{i}.md", Path(f"Item{i}.md"), stamp) for i in range(10000)]
-    monkeypatch.setattr(search, "candidates", lambda skipped: iter(paths))
+
+    def files():
+        for i in range(50000):
+            yield f"wiki/Item{i}.md", stamp
+
+    monkeypatch.setattr(search, "candidates", files)
     monkeypatch.setattr(search, "read", lambda path: "Vega lot Q" + Path(path).stem[4:])
     search._index.cache_clear()
     try:
-        assert search.search("Q9999")[0]["path"] == "wiki/Item9999.md"
-        assert not search.search("Vega lot Q10000")
-        assert search._index.cache_info().hits == 10000
-        # Overflow must not evict already admitted entries.
-        list(search._entry((search.CACHE_FILES, paths[-1]))[2])
-        assert search._index.cache_info().misses == 10000
+        assert search.search("Q49999")[0]["path"] == "wiki/Item49999.md"
+        assert not search.search("Vega lot Q50000")
+        stats = search._index.cache_info()
+        assert stats.hits == stats.misses == stats.files == 50000
+        assert stats.bytes <= search.CACHE_BYTES
     finally:
         search._index.cache_clear()
+
+
+def test_over_budget_notes_still_searchable(lab, monkeypatch):
+    (lab / "wiki/One.md").write_bytes(HEADER + b"Vega F12")
+    (lab / "wiki/Two.md").write_bytes(HEADER + b"Vega F15")
+    monkeypatch.setattr(search, "CACHE_BYTES", 1100)
+    for _ in range(2):
+        assert len(search.search("Vega")) == 2
+    assert search._index.cache_info().files == 1
+    assert search._index.cache_info().hits == 1
+
+
+def test_cache_changes_and_stable_order(lab):
+    (lab / "wiki/Z.md").write_bytes(HEADER + b"Vega Q15")
+    (lab / "wiki/A.md").write_bytes(HEADER + b"Vega Q15")
+    assert [r["path"] for r in search.search("Q15")] == ["wiki/A.md", "wiki/Z.md"]
+    (lab / "wiki/Z.md").write_bytes(HEADER + b"Vega Q160")
+    assert [r["path"] for r in search.search("Q15")] == ["wiki/A.md"]
+    assert search.search("Q160")[0]["path"] == "wiki/Z.md"
+    assert search._index.cache_info().files == 2
+
+
+def test_scoped_graph_reads_only_requested_source_and_targets(lab, monkeypatch):
+    from aura_mind.engines import graph
+    from aura_mind.mcp.server import aura_expand
+
+    (lab / "projects/Card.md").write_bytes(
+        HEADER + b"[[A]] [[B]] [[wiki/B]] [[Missing]]"
+    )
+    (lab / "wiki/A.md").write_bytes(HEADER + b"[[Card]]")
+    (lab / "wiki/B.md").write_bytes(HEADER + b"One")
+    (lab / "board/B.md").write_bytes(HEADER + b"Two")
+    (lab / "board/Other.md").write_bytes(HEADER + b"[[Card]]")
+    expected = [e for e in graph.graph() if e["source"] == "projects/Card.md"]
+    monkeypatch.setattr(graph, "notes", lambda: pytest.fail("Unexpected vault scan"))
+    assert aura_expand("projects/Card.md") == expected
+    assert [e["target"] for e in expected] == ["wiki/A.md", None, "wiki/B.md", None]
+    assert aura_expand("projects/Card.md", 1, 2) == expected[1:3]
+    assert aura_expand("wiki/Unknown.md") == []
+    (lab / "wiki/A.md").write_bytes(HEADER.replace(b"false", b"true") + b"[[Card]]")
+    assert aura_expand("wiki/A.md") == []
+    assert aura_expand("projects/Card.md")[0]["target"] is None
+    with pytest.raises(ValueError):
+        aura_expand("projects/Card.md", -1)
+
+
+def test_graph_page_cap(lab):
+    from aura_mind.mcp.server import aura_expand
+
+    (lab / "wiki/Card.md").write_bytes(HEADER + b"[[Card]]\n" * 105)
+    assert len(aura_expand(limit=500)) == 100
+    assert len(aura_expand(offset=100)) == 5
 
 
 def test_identifier_gate_and_unicode(lab):

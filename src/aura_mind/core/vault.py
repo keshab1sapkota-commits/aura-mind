@@ -19,6 +19,20 @@ class _NoteLoader(yaml.SafeLoader):
         return mapping
 
 
+def _validate_header(header):
+    try:
+        meta = yaml.load(header, Loader=_NoteLoader)
+    except Exception as exc:
+        # Explicit YAML tags may raise exceptions outside the YAML hierarchy.
+        raise Skipped("invalid_metadata") from exc
+    if not isinstance(meta, dict):
+        raise Skipped("invalid_metadata")
+    if meta.get("private") is not False or meta.get("status") != "approved":
+        raise Skipped("restricted")
+    if "superseded_by" in meta:
+        raise Skipped("superseded")
+
+
 def _raw_parts(path):
     chunks = iter(note_chunks(path))
     text = ""
@@ -35,17 +49,13 @@ def _raw_parts(path):
         raise Skipped("invalid_metadata")
     if len(match[0].encode("utf-8")) > 65536:
         raise Skipped("invalid_metadata")
-    try:
-        meta = yaml.load(match[1].replace("\r\n", "\n"), Loader=_NoteLoader)
-    except Exception as exc:
-        # Explicit YAML tags can raise arbitrary constructor errors outside YAMLError.
-        raise Skipped("invalid_metadata") from exc
-    if not isinstance(meta, dict):
-        raise Skipped("invalid_metadata")
-    if meta.get("private") is not False or meta.get("status") != "approved":
-        raise Skipped("restricted")
-    if "superseded_by" in meta:
-        raise Skipped("superseded")
+    header = match[1].replace("\r\n", "\n")
+    # These two exact, complete headers have no optional or repeated fields.
+    if header not in {
+        "private: false\nstatus: approved",
+        "status: approved\nprivate: false",
+    }:
+        _validate_header(header)
     yield "\n" * match[0].count("\n")
     carry = text[match.end() :]
     for piece in chunks:

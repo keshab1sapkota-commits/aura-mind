@@ -1,4 +1,5 @@
 import codecs
+import os
 import stat
 import unicodedata
 from base64 import urlsafe_b64encode
@@ -73,6 +74,50 @@ def _valid_filename(filename):
     )
 
 
+if os.name == "nt":
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    _final_path = ctypes.WinDLL(
+        "kernel32", use_last_error=True
+    ).GetFinalPathNameByHandleW
+    _final_path.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    ]
+    _final_path.restype = wintypes.DWORD
+
+
+def _verify_open_file(stream, path, info):
+    """Check the file actually opened, before decoding any of its contents."""
+    opened = os.fstat(stream.fileno())
+    if not os.path.samestat(info, opened) or info.st_nlink != opened.st_nlink:
+        raise Skipped("linked")
+    if os.name == "nt":
+        # With a validated single filename, folder and lab, a matching final
+        # path proves containment without reopening the file and all parents.
+        handle = msvcrt.get_osfhandle(stream.fileno())
+        buf = ctypes.create_unicode_buffer(512)
+        length = _final_path(handle, buf, len(buf), 0)
+        if length >= len(buf):
+            buf = ctypes.create_unicode_buffer(length + 1)
+            length = _final_path(handle, buf, len(buf), 0)
+        if not 0 < length < len(buf):
+            raise Skipped("unreadable")
+        final = buf.value.removeprefix("\\\\?\\")
+        if final.startswith("UNC\\"):
+            final = "\\\\" + final[4:]
+        if os.path.normcase(final) == os.path.normcase(os.path.abspath(path)):
+            return
+        if os.path.normcase(final) != os.path.normcase(path.resolve(strict=True)):
+            raise Skipped("linked")
+    if not path.resolve().is_relative_to(LAB.resolve()):
+        raise Skipped("unsupported_file")
+
+
 def note_chunks(name):
     """Consume to EOF before exposing data. Wheel integrity is checked last."""
     folder, _, filename = name.partition("/")
@@ -80,9 +125,7 @@ def note_chunks(name):
         raise Skipped("unsupported_name")
     path = checked_folder(folder) / filename
     info = _inspect(path)
-    if not stat.S_ISREG(info.st_mode) or not path.resolve().is_relative_to(
-        LAB.resolve()
-    ):
+    if not stat.S_ISREG(info.st_mode):
         raise Skipped("unsupported_file")
     if info.st_size > MAX_BYTES:
         raise Skipped("oversized")
@@ -91,6 +134,7 @@ def note_chunks(name):
     hasher = sha256() if expected is not None else None
     size = 0
     with path.open("rb") as stream:
+        _verify_open_file(stream, path, info)
         while raw := stream.read(CHUNK_BYTES):
             size += len(raw)
             if size > MAX_BYTES:

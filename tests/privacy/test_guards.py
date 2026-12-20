@@ -84,10 +84,20 @@ def test_blocks_each_linked_component(lab, monkeypatch, part, kind):
 def test_resolved_path_must_stay_inside_lab(lab, monkeypatch):
     example = lab / "wiki/Example.md"
     example.write_bytes(NOTE)
-    resolve = Path.resolve
-    monkeypatch.setattr(
-        Path, "resolve", lambda path: lab.parent if path == example else resolve(path)
-    )
+    if privacy.os.name == "nt":
+
+        def outside(handle, buffer, size, flags):
+            buffer.value = str(lab.parent / "Example.md")
+            return len(buffer.value)
+
+        monkeypatch.setattr(privacy, "_final_path", outside)
+    else:
+        resolve = Path.resolve
+        monkeypatch.setattr(
+            Path,
+            "resolve",
+            lambda path: lab.parent if path == example else resolve(path),
+        )
     assert read("wiki/Example.md") is None
 
 
@@ -134,3 +144,17 @@ def test_only_exact_wheel_samples_can_be_hardlinked(lab, monkeypatch, record):
         assert result.strip() == "Example"
     else:
         assert result is None
+
+
+def test_swapped_file_is_rejected(lab, monkeypatch):
+    first = lab / "wiki/First.md"
+    second = lab / "wiki/Second.md"
+    first.write_bytes(NOTE)
+    second.write_bytes(NOTE)
+    original = Path.open
+
+    def swapped(path, *args, **kwargs):
+        return original(second if path == first else path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", swapped)
+    assert read("wiki/First.md") is None

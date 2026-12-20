@@ -30,7 +30,10 @@ async def test_stdio():
                 await client.read_resource("aura://analysis/workflow")
             )
             expand = next(t for t in tools if t.name == "aura_expand")
-            assert not expand.inputSchema.get("properties")
+            assert set(expand.inputSchema["properties"]) == {"path", "offset", "limit"}
+            scoped = await client.call_tool("aura_expand", {"path": "wiki/Harbor.md"})
+            assert len(scoped.content) == 1
+            assert json.loads(scoped.content[0].text)["source"] == "wiki/Harbor.md"
             for t in tools:
                 if t.name == "aura_analyze":
                     result = await client.call_tool(
@@ -109,7 +112,7 @@ main()
             focused = await client.call_tool("aura_context", {"project": "Unrelated"})
             assert not focused.isError
             assert "Good.md" not in str(focused.content)
-            assert "Found" in str(focused.content)
+            assert "Found" not in str(focused.content)
             for name in (
                 "aura_search",
                 "aura_context",
