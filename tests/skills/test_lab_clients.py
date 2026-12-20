@@ -12,7 +12,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize(
     "host,project_file,folder",
-    [("codex", "AGENTS.md", ".agents"), ("claude-code", "CLAUDE.md", ".claude")],
+    [
+        ("codex", "AGENTS.md", ".agents"),
+        ("claude-code", "CLAUDE.md", ".claude"),
+        ("antigravity", "GEMINI.md", ".agents"),
+    ],
 )
 def test_stage_fresh_client(tmp_path, host, project_file, folder):
     project = tmp_path / "Lab é"

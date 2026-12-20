@@ -1,4 +1,7 @@
-$Root = Split-Path -Parent $PSScriptRoot
-Write-Output 'Preview only. No global installation or host registration was made by install.ps1.'
-Write-Output (Join-Path $Root '.venv')
-Write-Output 'Check manual host registrations separately. Nothing has been removed.'
+[CmdletBinding(SupportsShouldProcess)]
+param([Parameter(Mandatory)][string]$Lab)
+$ErrorActionPreference = 'Stop'
+if ($PSCmdlet.ShouldProcess($Lab, 'Uninstall Aura Mind into a recoverable archive')) {
+    & uv run --no-project --python ">=3.11" python "$PSScriptRoot\lab.py" uninstall $Lab
+    if ($LASTEXITCODE -ne 0) { throw 'Lab uninstall failed' }
+}

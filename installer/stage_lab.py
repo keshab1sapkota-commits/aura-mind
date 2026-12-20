@@ -5,15 +5,19 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HOSTS = {"codex": ("AGENTS.md", ".agents"), "claude-code": ("CLAUDE.md", ".claude")}
+HOSTS = {
+    "codex": ("AGENTS.md", ".agents"),
+    "claude-code": ("CLAUDE.md", ".claude"),
+    "antigravity": ("GEMINI.md", ".agents"),
+}
 
 
-def stage(host: str, destination: Path) -> None:
+def stage(host: str, destination: Path, source: Path = ROOT) -> None:
     instructions, directory = HOSTS[host]
     # Require a fresh project so no instructions or skills can be overwritten.
     destination.mkdir(exist_ok=False)
     shutil.copyfile(ROOT / "adapters/lab-instructions.md", destination / instructions)
-    shutil.copytree(ROOT / "skills", destination / directory / "skills")
+    shutil.copytree(source / "skills", destination / directory / "skills")
 
 
 if __name__ == "__main__":

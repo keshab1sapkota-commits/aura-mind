@@ -8,6 +8,8 @@ Explore a fictional design project through the CLI or a local MCP client. Ask wh
 
 ## Try it on Windows
 
+Use the [one-command managed lab](docs/installation.md) for all three clients and MCP. For CLI-only setup, follow the steps below.
+
 With Python 3.11+ and uv installed, open PowerShell in the checkout. These
 commands work even when Windows blocks PowerShell scripts. Use a fresh
 checkout with the default uv project environment.
@@ -36,11 +38,11 @@ explicit selection and never opens an Obsidian vault.
 | [Analysis helpers](docs/analysis.md) | Check structured evidence for six skills and score custom retrieval cases |
 | [CLI](docs/getting-started.md) | Lab search, note reading, project context, board, links, comparison and checks |
 | [MCP](docs/mcp/README.md) | Local stdio tools, skill catalog and workflow prompt |
-| [Installation](docs/installation.md) | Locked Python environment and configuration previews for [agent adapters](docs/agents/README.md) |
+| [Installation](docs/installation.md) | Versioned lab installs, rollback and session settings for [agent adapters](docs/agents/README.md) |
 | [Tests](tests/) | Synthetic fixtures, privacy checks, retrieval cases and an end-to-end MCP session |
 
 The skills describe the intended workflow. Only the lab subset above is implemented.
-Live vault access, automatic registration and vault recovery remain disabled.
+Live vault access, global registration and vault recovery remain disabled.
 Keep personal data out of both the repository and the team lab.
 
 [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Safety](SECURITY.md) · [Configuration](config/README.md) · [Troubleshooting](docs/troubleshooting.md) · [References](THIRD_PARTY_NOTICES.md)

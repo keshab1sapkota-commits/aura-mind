@@ -1,15 +1,16 @@
 # Testing local agent integrations
 
-Use the checkout and its locked environment. The staging command creates a new folder containing the 16 portable guides and the [shared routing instructions](../../adapters/lab-instructions.md). It refuses existing destinations. It does not install plugins, change global settings, register servers or copy notes.
+For all three clients with MCP, use the [managed lab](../installation.md). For skills alone, use the checkout and its locked environment. The staging command creates a new folder containing the 16 portable guides and the [shared routing instructions](../../adapters/lab-instructions.md). It refuses existing destinations. It does not install plugins, change global settings, register servers or copy notes.
 
 In PowerShell, from the checkout, choose unused experimental directories outside any real vault.
 
 ```powershell
 .\.venv\Scripts\python.exe installer\stage_lab.py codex "$env:TEMP\aura-codex-lab"
 .\.venv\Scripts\python.exe installer\stage_lab.py claude-code "$env:TEMP\aura-claude-lab"
+.\.venv\Scripts\python.exe installer\stage_lab.py antigravity "$env:TEMP\aura-antigravity-lab"
 ```
 
-Codex uses project-local `AGENTS.md` and `.agents/skills`. Claude Code uses `CLAUDE.md` and `.claude/skills`. Start the corresponding client in its new folder. Staged projects are snapshots. Use a fresh folder after updating the checkout.
+Codex uses project-local `AGENTS.md` and `.agents/skills`. Claude Code uses `CLAUDE.md` and `.claude/skills`. Antigravity uses `GEMINI.md` and `.agents/skills`. Start the corresponding client in its new folder. Staged projects are snapshots. Use a fresh folder after updating the checkout.
 
 Use the checkout's absolute `.venv/Scripts/aura-mcp.exe` path for the stdio server. The examples under `adapters/` show the host formats. The optional `installer/configure.ps1 -Agent codex` or `-Agent claude-code` prints a preview. Prefer a session-local server configuration during testing. The [team lab](../team-lab.md) requires its own explicitly selected room.
 

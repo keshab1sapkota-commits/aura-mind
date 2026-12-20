@@ -1,5 +1,50 @@
 # Install the lab
 
+## One-command Windows setup for three clients
+
+From a trusted Git checkout with uv and Python 3.11+, choose a new lab outside
+any vault. Use the same checkout to manage it. The standalone client CLIs
+must already be installed and signed in to run prompts.
+
+```powershell
+$Lab = Join-Path $env:TEMP 'Aura Mind practice'
+uv run --no-project --python ">=3.11" python installer/lab.py install $Lab
+```
+
+This stages 16 skills, instructions and MCP settings for each host under
+`$Lab\.aura-mind`. It uses the current committed revision and locked dependencies.
+Global registration stays off. Use the launcher for session-local settings,
+including Antigravity's ACP connection. Each ask uses the selected AI account.
+
+```powershell
+uv run --no-project --python ">=3.11" python installer/lab.py ask $Lab --agent codex --prompt "Verify the Harbor palette"
+```
+
+Choose `codex`, `claude-code` or `antigravity`. The Antigravity launcher permits
+read-only search, read and health MCP requests. Keep prompts fictional.
+
+Close lab sessions before switching versions or moving the lab. Replace
+`install` in the setup command with one of these actions.
+
+| Action | Behavior |
+|---|---|
+| `update` | Install the local Git HEAD or append `--ref <trusted-commit>` to select an available revision. Fetch desired upstream commits separately. |
+| `rollback` | Rebuild the previous distinct revision with the current launcher. |
+| `status` | Print version and client root. After moving the whole lab, status or ask automatically rebuilds paths at the new location. |
+| `repair` | Rebuild the active revision and regenerate client settings. |
+| `uninstall` | Move the managed directory into a recoverable `aura-disabled-*` archive inside the lab. Other tools stay in place. |
+
+Builds need the chosen commit and its dependencies available locally or via uv.
+The launcher checks the CLI and MCP before publishing a release. Failed builds
+leave the previous selection active. Retry an interrupted first install with
+`update`. Older environments and archives still occupy disk space.
+
+Where PowerShell scripts are allowed, use `installer/install.ps1 -Lab $Lab`,
+`installer/update.ps1 -Lab $Lab` (optionally with `-Ref`, `-Rollback` or `-Repair`)
+and `installer/uninstall.ps1 -Lab $Lab`. All support `-WhatIf`.
+
+## CLI-only setup
+
 Open PowerShell in a fresh checkout with Python 3.11+ and uv available.
 Use a shell where `UV_PROJECT_ENVIRONMENT` is unset so uv uses the checkout's
 own `.venv`. These commands work under the Restricted execution policy.
@@ -23,7 +68,7 @@ are intact and that the checkout is readable.
 Where local scripts are already allowed, `.\installer\install.ps1` runs the
 same setup and checks. The `configure.ps1` helper prints sample MCP settings.
 You can also read the example in `adapters/<agent>/mcp.example` directly.
-Registration is a separate choice. Update and uninstall scripts only show previews.
+Without -Lab, setup stays local to the checkout and does not stage clients.
 
 ## Packaged lab
 
