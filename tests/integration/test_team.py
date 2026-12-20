@@ -171,9 +171,11 @@ async def test_team_mcp_isolated(room):
     code = """import sys
 from pathlib import Path
 from aura_mind import team
-from aura_mind.mcp.server import main
+from aura_mind.mcp import server
 team.ROOT=Path(sys.argv.pop(1))
-main()"""
+# Simulate a known peer for this cross-platform transport test.
+server.peer_identity=lambda: "Lee"
+server.main()"""
     params = StdioServerParameters(
         command=sys.executable, args=["-c", code, str(team.ROOT), "--team", "paper"]
     )
@@ -193,6 +195,8 @@ main()"""
             args = dict(revision=0, author="Lee", claim="cobalt", source="sample")
             for bad in (
                 dict(approved=True),
+                dict(author="Other"),
+                dict(actor="Lee"),
                 dict(revision=False),
                 dict(revision="0"),
                 dict(supersedes=True),
@@ -258,3 +262,89 @@ main()"""
             assert not (
                 await client.call_tool("team_snapshot", {"budget": 512})
             ).isError
+
+
+@pytest.mark.asyncio
+async def test_unknown_stdio_peer_is_read_only(room):
+    code = """import sys
+from pathlib import Path
+from aura_mind import team
+from aura_mind.mcp.server import main
+team.ROOT=Path(sys.argv.pop(1))
+main()"""
+    params = StdioServerParameters(
+        command=sys.executable, args=["-c", code, str(team.ROOT), "--team", "paper"]
+    )
+    async with stdio_client(params) as streams:
+        async with ClientSession(*streams) as client:
+            await client.initialize()
+            assert {t.name for t in (await client.list_tools()).tools} == {
+                "team_search",
+                "team_snapshot",
+                "team_check_summary",
+            }
+            assert (
+                await client.call_tool(
+                    "team_propose",
+                    dict(revision=0, author="codex", claim="x", source="y"),
+                )
+            ).isError
+    assert not room.audit()
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude-code", "antigravity"])
+def test_bound_identity_and_audit(room, agent):
+    room.assign(0, "G19", "Operator", "Reviewer", "Check")
+    client = team.Room("paper", actor=agent, channel="mcp")
+    for action, args in [
+        (client.assign, ("G20", "Reviewer", "Ria", "Check")),
+        (client.complete, ("G19", "Reviewer", "reply")),
+        (client.propose, ("Reviewer", "claim", "source")),
+        (client.handoff, ("Reviewer", "done", "next", "blocked", "source")),
+    ]:
+        with pytest.raises(PermissionError, match="connected client"):
+            action(1, *args)
+    assert room.snapshot()["revision"] == 1
+    assert room.snapshot()["open"][0]["id"] == "G19"
+    with pytest.raises(ValueError, match="sensitive"):
+        client.propose(1, agent, "password=Needle", "Glass")
+    client.handoff(1, agent.upper(), "approved", "proof", "waiting", "RC21")
+    assert room.snapshot()["handoff"]["author"] == agent
+    entry = room.audit()[-1]
+    assert entry["actor"] == agent and entry["channel"] == "mcp"
+    assert entry["utc"].endswith("+00:00") and entry["session"] == client.session
+    assert entry["reference"] == "RC21" and entry["revision"] == 2
+    assert "_audit" not in str(room.snapshot())
+    room.checkpoint("copy")
+    room.restore("copy", "recovered")
+    assert team.Room("recovered").audit() == room.audit()
+
+
+def test_cli_cannot_claim_client_and_legacy_events_are_distinct(
+    room, monkeypatch, capsys
+):
+    from aura_mind.cli.main import main
+
+    with room._transaction(True) as (db, _):
+        db.execute(
+            "INSERT INTO events VALUES(1,'handoff',?)",
+            (json.dumps(dict(author="codex", done="legacy", evidence="E1")),),
+        )
+    monkeypatch.setattr(sys, "argv", ["aura", "team", "paper", "propose"])
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(dict(author="codex", revision=1, claim="new", source="doc"))
+        ),
+    )
+    with pytest.raises(SystemExit):
+        main()
+    monkeypatch.setattr(sys, "argv", ["aura", "team", "paper", "audit"])
+    assert not main()
+    records = json.loads(capsys.readouterr().out)
+    assert (
+        len(records) == 1
+        and records[0]["channel"] == "legacy"
+        and records[0]["actor"] is None
+    )

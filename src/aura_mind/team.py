@@ -5,8 +5,11 @@ import re
 import sqlite3
 import stat
 from contextlib import closing, contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
+from .core.redact import redact
 from .safety.fingerprints import fingerprint
 from .team_views import claim_key, compact, ranked
 
@@ -61,6 +64,12 @@ def _state(events):
     proposals = {}
     dispositions = {}
     for rev, kind, item in events:
+        # Keep audit metadata outside the client view and handoff fingerprints.
+        item = {
+            k: redact(v) if isinstance(v, str) else v
+            for k, v in item.items()
+            if k != "_audit"
+        }
         if kind == "handoff":
             completed.append(item["done"])
             handoff = {k: v for k, v in item.items() if k != "done"}
@@ -93,7 +102,10 @@ def _state(events):
 
 
 class Room:
-    def __init__(self, name):
+    def __init__(self, name, *, actor=None, channel="local"):
+        self.actor = actor
+        self.channel = channel
+        self.session = uuid4().hex
         self.name = _id(name).lower()
         self.path = ROOT / f"team-{self.name}.sqlite"
 
@@ -164,8 +176,44 @@ class Room:
         with self._transaction() as (_, (_, _, memories)):
             return ranked(memories, query, limit, offset, history, across_scopes)
 
-    @staticmethod
-    def _append(db, rev, kind, item):
+    def audit(self):
+        """Operator view of committed actions, without claim or reply text."""
+        with self._transaction() as (db, _):
+            actions = []
+            for rev, kind, payload in db.execute(
+                "SELECT rev,kind,payload FROM events ORDER BY rev"
+            ):
+                item = json.loads(payload)
+                audit = item.get("_audit", {"channel": "legacy", "actor": None})
+                reference = (
+                    item.get("source")
+                    if kind == "propose"
+                    else item.get("evidence")
+                    if kind == "handoff"
+                    else item.get("id", item.get("proposal"))
+                )
+                actions.append(
+                    {
+                        "revision": rev,
+                        "event": kind,
+                        **audit,
+                        "reference": redact(reference)
+                        if isinstance(reference, str)
+                        else reference,
+                    }
+                )
+            return actions
+
+    def _append(self, db, rev, kind, item):
+        item = {
+            **item,
+            "_audit": {
+                "actor": self.actor,
+                "channel": self.channel,
+                "session": self.session,
+                "utc": datetime.now(timezone.utc).isoformat(),
+            },
+        }
         db.execute("INSERT INTO events VALUES(?,?,?)", (rev, kind, json.dumps(item)))
         return {"revision": rev, "event": kind}
 
@@ -183,6 +231,17 @@ class Room:
         for key in ("id", "sender", "receiver", "author"):
             if key in item:
                 _id(item[key])
+        key = "sender" if kind == "assign" else "author"
+        if self.channel == "mcp" and not self.actor:
+            raise PermissionError("An identified client is required for team writes")
+        if self.actor:
+            if item[key].casefold() != self.actor.casefold():
+                raise PermissionError(
+                    "Sender or author does not match the connected client"
+                )
+            item[key] = self.actor
+        if any(redact(value) != value for value in item.values()):
+            raise ValueError("Remove sensitive fields before submitting")
         with self._transaction(True) as (db, (state, pending, memories)):
             if type(revision) is not int or state["revision"] != revision:
                 raise Conflict(

@@ -43,3 +43,12 @@ Repeated searches in the same process reuse an in-memory term index. Each
 result is reread through the privacy checks. Starting a new CLI process rebuilds
 the index. If a change preserves file size and timestamps, restart the lab
 process to refresh missing matches.
+
+
+## Sensitive fields in the synthetic lab
+
+Approved note text is masked before search indexing, pagination, briefings
+and board reads. This covers common labeled passwords, API keys, tokens,
+authorization headers and private-key blocks. A match can hide additional
+text on the same line. Unlabeled or unfamiliar formats can be missed.
+Keep credentials out of the lab. Only use fictional examples.

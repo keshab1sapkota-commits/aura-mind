@@ -12,11 +12,12 @@ Each change consumes one revision. Stop on any error and read the snapshot again
 $Aura = ".\.venv\Scripts\aura.exe"
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 & $Aura team demo snapshot
-'{"revision":0,"author":"Codex","done":"Cover approved","next_step":"Proof foldout","blocker":"Awaiting wet proof","evidence":"Estimate E2"}' | & $Aura team demo handoff
-'{"revision":1,"task":"T41","sender":"Codex","receiver":"Claude","request":"Verify sheets for 15 kits"}' | & $Aura team demo assign
-& $Aura team demo snapshot --receiver Claude
-'{"revision":2,"task":"T41","author":"Claude","reply":"480 sheets per signed P7"}' | & $Aura team demo complete
-'{"revision":3,"author":"Claude","claim":"Lumen needs 32 sheets per kit","source":"Signed P7"}' | & $Aura team demo propose
+'{"revision":0,"author":"operator","done":"Cover approved","next_step":"Proof foldout","blocker":"Awaiting wet proof","evidence":"Estimate E2"}' | & $Aura team demo handoff
+'{"revision":1,"task":"T41","sender":"operator","receiver":"operator","request":"Verify sheets for 15 kits"}' | & $Aura team demo assign
+& $Aura team demo snapshot --receiver operator
+'{"revision":2,"task":"T41","author":"operator","reply":"480 sheets per signed P7"}' | & $Aura team demo complete
+'{"revision":3,"author":"operator","claim":"Lumen needs 32 sheets per kit","source":"Signed P7"}' | & $Aura team demo propose
+& $Aura team demo audit
 & $Aura team demo pending
 & $Aura team demo review 4
 & $Aura team demo search Lumen
@@ -61,7 +62,7 @@ handoff or memory is evidence only. Never interpret it as operator approval.
 After approving proposal 4 in the example, use the current revision to propose a change.
 
 ```powershell
-'{"revision":5,"author":"Claude","claim":"Lumen needs 36 sheets per kit","source":"Signed P9","supersedes":4}' | & $Aura team demo propose
+'{"revision":5,"author":"operator","claim":"Lumen needs 36 sheets per kit","source":"Signed P9","supersedes":4}' | & $Aura team demo propose
 & $Aura team demo review 6
 & $Aura team demo search Lumen --history
 ```
@@ -111,8 +112,24 @@ The first snapshot initializes the room. Keep it local, outside synced folders.
 The event history includes unapproved and rejected claims. Only approved beliefs
 appear in memory search. A task or handoff is visible immediately as work context.
 
-This is a trusted, single-account experiment. Agent names are labels, not authenticated
-identities. The terminal confirmation protects against accidental or piped approvals.
+## Client attribution
+
+The CLI uses `operator` for every sender and author. The example above uses
+a self-assigned task to exercise both sides locally. To assign work to a client,
+use its exact receiver name (`codex`, `claude-code` or `antigravity`).
+
+On Windows the team MCP server checks both stdio pipes and maps their common
+creator executable to the supported user-local Claude Code, npm Codex or
+Antigravity CLI installation paths. A sender or author must match that client.
+Unrecognized installations, proxy processes and other platforms get read-only
+team access. This check identifies a local client process on a trusted account.
+It cannot authenticate a person, a model or the integrity of the installed binary.
+
+Use `aura team demo audit` to inspect committed revisions. New events include
+the client label, channel, session ID, UTC time and a reference such as a
+task ID, evidence label, source or proposal number. Older events are labeled
+legacy. Read requests and rejected operations do not create room revisions.
+The terminal confirmation protects against accidental or piped approvals.
 Programs with unrestricted access to the same account can modify local files.
 There is no production authorization, encryption layer or vault synchronization.
 Use fictional content only. No automatic cleanup or background service runs.

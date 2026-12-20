@@ -5,6 +5,7 @@ from collections import Counter
 import yaml
 
 from .privacy import FOLDERS, Skipped, checked_folder, note_chunks
+from .redact import redact
 
 
 class _NoteLoader(yaml.SafeLoader):
@@ -18,7 +19,7 @@ class _NoteLoader(yaml.SafeLoader):
         return mapping
 
 
-def _approved_parts(path):
+def _raw_parts(path):
     chunks = iter(note_chunks(path))
     text = ""
     for piece in chunks:
@@ -54,6 +55,11 @@ def _approved_parts(path):
             part = part[:-1]
         yield part.replace("\r\n", "\n")
     yield carry
+
+
+def _approved_parts(path):
+    # Notes are capped at 2 MiB. Mask before choosing a page or excerpt.
+    yield redact("".join(_raw_parts(path)))
 
 
 def _body(path):

@@ -17,7 +17,9 @@ from ..team import AGENT_ACTIONS, Room
 
 
 def _team(args):
-    room = Room(args.room)
+    room = Room(args.room, actor="operator", channel="cli")
+    if args.action == "audit":
+        return room.audit()
     if args.action == "checkpoint":
         return room.checkpoint(args.label)
     if args.action == "restore":
@@ -100,6 +102,7 @@ def main():
     team.add_argument("room")
     actions = team.add_subparsers(dest="action", required=True)
     actions.add_parser("pending")
+    actions.add_parser("audit")
     actions.add_parser("checkpoint").add_argument("label")
     restore = actions.add_parser("restore")
     restore.add_argument("label")
