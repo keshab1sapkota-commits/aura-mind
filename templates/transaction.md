@@ -1,3 +1,8 @@
+---
+type: transaction
+status: pending
+private: true
+---
 # transaction
 
 ## operation

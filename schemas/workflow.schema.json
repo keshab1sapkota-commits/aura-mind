@@ -1,25 +1,58 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "workflow",
-  "type": "object",
+  "$defs": {
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "after": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "After",
+          "type": "array"
+        },
+        "status": {
+          "default": "pending",
+          "enum": [
+            "passed",
+            "failed",
+            "pending"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Step",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
   "properties": {
-    "name": {
-      "type": "string",
-      "minLength": 1
-    },
-    "prerequisites": {
-      "type": "string",
-      "minLength": 1
-    },
     "steps": {
-      "type": "string",
-      "minLength": 1
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
     }
   },
   "required": [
-    "name",
-    "prerequisites",
     "steps"
   ],
-  "additionalProperties": false
+  "title": "Workflow",
+  "type": "object"
 }

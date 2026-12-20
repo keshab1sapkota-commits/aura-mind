@@ -105,3 +105,7 @@ untrusted binaries. Recheck the digest after updates. No identity is accepted
 from prompts. A changed binary or unknown process stays read-only. This
 identifies a client program on a trusted account and cannot prove user approval.
 Other platforms have read-only team MCP access.
+
+Antigravity may cache tool descriptions under ~/.gemini/antigravity-cli/mcp/.
+Archiving the lab leaves client-managed caches alone. On Windows with restricted
+scripts, use the Python command at the top of this page directly.

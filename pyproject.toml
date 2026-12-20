@@ -25,6 +25,8 @@ packages = ["src/aura_mind"]
 "skills" = "aura_mind/data/skills"
 "tests/fixtures/experimental-vault" = "aura_mind/data/lab"
 "config" = "aura_mind/data/config"
+"templates" = "aura_mind/data/templates"
+"schemas" = "aura_mind/data/schemas"
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"

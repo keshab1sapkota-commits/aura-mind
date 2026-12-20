@@ -1,3 +1,8 @@
+---
+type: research
+status: pending
+private: true
+---
 # research
 
 ## question

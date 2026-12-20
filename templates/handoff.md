@@ -1,13 +1,20 @@
-# handoff
+---
+type: handoff
+status: pending
+private: true
+---
+# {{project}}
 
-## project
+## Handoff
 
-{{project}}
+{{author}} completed {{done}}
 
-## state
+Next step {{next_step}}
 
-{{state}}
+Blocked by {{blocker}}
 
-## next
+Evidence {{evidence}}
 
-{{next}}
+## Decisions
+
+{{decisions}}

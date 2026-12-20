@@ -1,3 +1,8 @@
+---
+type: workflow
+status: pending
+private: true
+---
 # workflow
 
 ## name

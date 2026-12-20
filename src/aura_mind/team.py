@@ -55,6 +55,16 @@ def _check_path(path):
         raise PermissionError("Unsafe lab storage")
 
 
+def _agent_id(value):
+    if isinstance(value, str) and value.casefold() in {
+        "claude code",
+        "claude_code",
+        "claude-code",
+    }:
+        return "claude-code"
+    return _id(value)
+
+
 def _digest(obj):
     return fingerprint(json.dumps(obj, sort_keys=True).encode())
 
@@ -183,7 +193,7 @@ class Room:
         ):
             state.pop("_evidence")
             if receiver:
-                agent = _id(receiver).casefold()
+                agent = _agent_id(receiver).casefold()
                 state["open"] = [
                     t for t in state["open"] if t["receiver"].casefold() == agent
                 ]
@@ -270,15 +280,19 @@ class Room:
             not isinstance(s, str)
             or not s.strip()
             or len(s) > 2000
-            or not s.isprintable()
-            for s in item.values()
+            or not (
+                s.replace("\n", " ")
+                if field in {"request", "done", "next_step", "blocker", "reply"}
+                else s
+            ).isprintable()
+            for field, s in item.items()
         ):
             raise ValueError(
-                "Each field must be one nonempty printable line of at most 2000 characters"
+                "Use nonempty printable fields up to 2000 characters. Only task and handoff text may contain line breaks."
             )
         for key in ("id", "sender", "receiver", "author"):
             if key in item:
-                _id(item[key])
+                item[key] = _id(item[key]) if key == "id" else _agent_id(item[key])
         key = "sender" if kind == "assign" else "author"
         if self.channel == "mcp" and not self.actor:
             raise PermissionError("An identified client is required for team writes")
@@ -288,7 +302,14 @@ class Room:
                     "Sender or author does not match the connected client"
                 )
             item[key] = self.actor
-        if any(redact(value) != value for value in item.values()):
+        if any(
+            redact(value) != value
+            or (
+                "\n" in value
+                and redact(value.replace("\n", " ")) != value.replace("\n", " ")
+            )
+            for value in item.values()
+        ):
             raise ValueError("Remove sensitive fields before submitting")
         kinds = {
             "assign": ("assign",),

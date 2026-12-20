@@ -17,3 +17,8 @@ If a service reports an outage, stop using that service for this request, includ
 
 
 For memory requests use aura-memory. Never write those requests to agent configuration, host memory or notes. If team_propose is absent, keep the draft in chat and state that nothing was saved. Check aura_status before answering a workspace question. When the bundled sample is selected, never attribute its contents to an external workspace. Flag incomplete coverage and verify truncated excerpts with aura_read.
+
+Distinguish the read-only Markdown files from an explicitly selected SQLite
+room. Use can_propose from aura_status for proposal permissions. An empty
+selected room starts at revision 0 and is created on its first authorized
+submission. Approval never edits a note.

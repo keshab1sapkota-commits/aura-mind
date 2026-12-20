@@ -17,7 +17,9 @@ Classify a proposed memory or trace how it changed.
 
 ## Procedure
 
-Check aura_status first. Never use a host memory file or change its rules as a substitute for Aura memory. A question about remembering is discussion only. Ask before queuing. If the selected server lacks team_propose, show the proposed wording in chat and explicitly say it was not stored. When asked to remember a fact, use a selected fictional room only. Prefer exact approved note paths or completed task references as evidence.
+Check aura_status first. Use room, client and can_propose to describe the actual session. The writes flag refers only to Markdown. A selected room with exists=false is empty, ready for its first authorized proposal at revision 0 when can_propose is true. Approval stores the claim exclusively in that SQLite room. Never promise any later file update, even after approval.
+
+Never use a host memory file or change its rules as a substitute for Aura memory. A question about remembering is discussion only. Ask before queuing. If the selected server lacks team_propose, show the proposed wording in chat and explicitly say it was not stored. When asked to remember a fact, use a selected fictional room only. Prefer exact approved note paths or completed task references as evidence.
 
 Read the proposal ID from `proposal` and its review state from `status` on the receipt. Report both. Check equivalent units and quantities, including dozens, before submitting. Preserve negations, project, item, unit and source.
 

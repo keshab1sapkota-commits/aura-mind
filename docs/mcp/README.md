@@ -36,3 +36,15 @@ permitted metadata. Unavailable paths return available=false and one generic
 reason. A search result with truncated=true needs a full read. An incomplete=true field marks partial results. A warning without a path
 is never a search hit.
 Check aura_health and avoid claims of absence when coverage is incomplete.
+
+## Reference material
+
+Read aura://templates/{name} for a fictional Markdown draft. All drafts start
+private and pending. They are never applied. Read aura://schemas/{name} for
+JSON structure. The memory and handoff schemas describe team_propose and
+team_handoff inputs. Workflow describes the workflow analyzer. The remaining
+approval, evidence and transaction records are design examples only.
+
+For team sessions, aura_status exposes room, client, can_propose and
+first_write_creates_room. The legacy writes flag and vault_writes describe
+Markdown access only. A room with exists=false starts at revision zero.

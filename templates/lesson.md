@@ -1,3 +1,8 @@
+---
+type: lesson
+status: pending
+private: true
+---
 # lesson
 
 ## observation

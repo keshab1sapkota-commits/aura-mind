@@ -1,3 +1,8 @@
+---
+type: approval
+status: pending
+private: true
+---
 # approval
 
 ## proposal
@@ -11,3 +16,10 @@
 ## fingerprint
 
 {{fingerprint}}
+
+## Your choice
+
+- [ ] Approve as written
+- [ ] Apply only to this project
+- [ ] Discuss first
+- [ ] Reject

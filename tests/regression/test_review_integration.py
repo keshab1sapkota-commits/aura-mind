@@ -306,3 +306,68 @@ def test_heading_in_other_project_is_not_global_scope(lab):
     assert any(
         hit["path"] == "wiki/Harbor.md" for hit in search("Harbor palette decision")
     )
+
+
+def test_team_identity_and_evidence(tmp_path, monkeypatch):
+    monkeypatch.setattr(team, "ROOT", tmp_path)
+    room = team.Room("paper", actor="operator", channel="cli")
+    room.assign(0, "P1", "operator", "Claude Code", "Inspect cover\nThen check pages")
+    assert room.snapshot("claude-code")["open"][0]["id"] == "P1"
+    team.Room("paper", actor="claude-code", channel="mcp").complete(
+        1, "P1", "Claude Code", "Done"
+    )
+    with pytest.raises(ValueError):
+        room.propose(2, "operator", "Lumen uses 24 fps", "wiki/Missing.md")
+    room.propose(2, "operator", "Lumen uses 24 fps", "task:P1")
+    assert (
+        room.propose(3, "operator", "LUMEN uses 24 fps", "task:P1")["duplicate_of"] == 3
+    )
+    assert room.review(3)["source_status"] == "verified"
+    room.decide(3, room.review(3)["digest"], "approve 3")
+    room.propose(4, "operator", "Lumen uses 60 fps", "task:P1")
+    assert room.review(5)["conflicts"] == [3]
+    assert room.snapshot()["revision"] == 5
+
+
+def test_reference_material():
+    from aura_mind.engines.analysis import Workflow
+    from aura_mind.mcp.server import schema, template
+
+    assert (
+        schema("workflow")["properties"] == Workflow.model_json_schema()["properties"]
+    )
+    assert "private: true" in template("handoff")
+    with pytest.raises(ValueError):
+        template("../secret")
+
+
+def test_checkpoint_interruption(tmp_path, monkeypatch):
+    monkeypatch.setattr(team, "ROOT", tmp_path)
+    room = team.Room("paper")
+    room.handoff(0, "Lee", "Print", "Inspect", "Hold", "Memo")
+    with monkeypatch.context() as patch:
+
+        def fail(fd):
+            raise OSError("interrupted")
+
+        patch.setattr(team.os, "fsync", fail)
+        with pytest.raises(OSError):
+            room.checkpoint("one")
+    assert room.checkpoint("one")["revision"] == 1
+
+
+def test_modified_approved_proposal_detected(tmp_path, monkeypatch):
+    monkeypatch.setattr(team, "ROOT", tmp_path)
+    room = team.Room("paper", actor="operator", channel="cli")
+    room.propose(0, "operator", "Print Indigo", "Memo")
+    room.decide(1, room.review(1)["digest"], "approve 1")
+    db = sqlite3.connect(room.path)
+    try:
+        db.execute(
+            "UPDATE events SET payload=replace(payload,'Indigo','Orange') WHERE rev=1"
+        )
+        db.commit()
+    finally:
+        db.close()
+    with pytest.raises(team.Conflict):
+        room.search("Orange")

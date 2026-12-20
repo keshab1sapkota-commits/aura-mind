@@ -47,7 +47,7 @@ def claim_key(text):
                 number,
                 match["material"],
             )
-    return ("literal", text)
+    return ("literal", text.casefold())
 
 
 def compare_claims(item, memories):
@@ -89,7 +89,9 @@ def compare_claims(item, memories):
 def scope_matches(keys, claim):
     """Match topic candidates across explicitly labeled scopes, without source-only hits."""
     words = set(re.findall(r"\w+", claim))
-    if not words.intersection({"scope", "personal", "global", "project"}):
+    if not words.intersection(
+        {"scope", "personal", "global", "project", "task", "agent", "domain", "general"}
+    ):
         return set()
     return {
         key for key in keys if key in words or (key.isalpha() and key + "s" in words)

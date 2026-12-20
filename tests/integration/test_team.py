@@ -187,6 +187,10 @@ server.main()"""
         async with ClientSession(reader, writer) as client:
             await client.initialize()
             names = {t.name for t in (await client.list_tools()).tools}
+            info = await client.call_tool("aura_status", {})
+            access = json.loads(info.content[0].text)
+            assert access["can_propose"] and access["room"] == "paper"
+            assert access["first_write_creates_room"] and not access["vault_writes"]
             assert "aura_read" in names
             assert {n for n in names if n.startswith("team_")} == {
                 "team_snapshot",

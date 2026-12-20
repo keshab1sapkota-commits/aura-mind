@@ -1,13 +1,10 @@
-# agent message
+---
+type: agent-message
+status: pending
+private: true
+---
+# Agent Board
 
-## sender
+## For {{recipient}}
 
-{{sender}}
-
-## recipient
-
-{{recipient}}
-
-## request
-
-{{request}}
+- [ ] {{date}} {{sender}}: {{request}}

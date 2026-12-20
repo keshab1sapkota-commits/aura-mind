@@ -1,3 +1,8 @@
+---
+type: memory
+status: pending
+private: true
+---
 # memory
 
 ## claim

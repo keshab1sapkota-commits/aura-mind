@@ -3,22 +3,49 @@
   "title": "memory",
   "type": "object",
   "properties": {
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
     "claim": {
       "type": "string",
-      "minLength": 1
-    },
-    "scope": {
-      "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "maxLength": 2000
     },
     "source": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "scope": {
+      "enum": [
+        "project",
+        "agent",
+        "general",
+        "task",
+        "personal",
+        "global",
+        "domain",
+        null
+      ]
+    },
+    "supersedes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
     }
   },
   "required": [
+    "revision",
+    "author",
     "claim",
-    "scope",
     "source"
   ],
   "additionalProperties": false
