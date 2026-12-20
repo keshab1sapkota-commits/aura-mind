@@ -48,10 +48,31 @@ def tokens(text):
     }
 
 
+# Keep a year inside a prefixed identifier distinct from a calendar year.
+_CODE_YEAR = re.compile(r"\b[a-z]+[-/](?:19|20)\d{2}\b", re.I)
+_LEAD = re.compile(r"^(?:#+\s*)?(?:\d{4}-\d\d-\d\d\s+)?([^\W\d_]+)\b")
+
+
+def _singular(word):
+    # Conservative English noun variants only. Preserve codes and short names.
+    if not (word.isascii() and word.isalpha() and len(word) >= 5):
+        return word
+    if word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "xes", "sses")):
+        return word[:-2]
+    if word.endswith("s") and not word.endswith(("ss", "us", "is", "as", "ous")):
+        return word[:-1]
+    return word
+
+
 def _terms(text):
     text = re.sub(r"\bin charge of\b", "owner", text, flags=re.I)
     aliases = {"responsible": "owner", "owns": "owner", "ownership": "owner"}
-    result = {aliases.get(t, t) for t in tokens(text) if t not in {"s", "does", "are"}}
+    words = tokens(_CODE_YEAR.sub(lambda m: m[0][:-4], text))
+    result = {
+        _singular(aliases.get(t, t)) for t in words if t not in {"s", "does", "are"}
+    }
     # Keep the association between prefix and number even when the same
     # number appears next to another prefix elsewhere on this line.
     if "-" in text or "/" in text:
@@ -67,13 +88,18 @@ def _lines(path):
     body = read(path)
     if body is None:
         return
+    first = path.startswith("projects/")
     for i, line in enumerate(body.splitlines(), 1):
         if line.strip():
             terms = _terms(line)
             plain = (
                 _terms(re.sub(r"\[\[[^\[\]]*\]\]", "", line)) if "[[" in line else terms
             )
-            yield i, terms, plain
+            # A dated project log may identify its project only in the opening line.
+            lead = _LEAD.match(line.strip()) if first else None
+            first = False
+            name = lead[1] if lead and lead[1][0].isupper() else ""
+            yield i, terms, plain, name.casefold()
 
 
 @lru_cache(maxsize=CACHE_FILES)
@@ -109,7 +135,13 @@ def _entries():
         yield from pool.map(_entry, enumerate(files))
 
 
-def search(query, limit=5, *, exclude=()):
+def _in_project(pattern, path, line):
+    title = path.split("/", 1)[1][:-3]
+    text = re.sub(r"\[\[[^\[\]]*\]\]", "", line)
+    return pattern.search(title) or pattern.search(text)
+
+
+def search(query, limit=5, *, exclude=(), project=None):
     keys = _terms(query)
     limit = min(limit, 10)
     if not keys or limit <= 0:
@@ -121,12 +153,23 @@ def search(query, limit=5, *, exclude=()):
         if any(ch.isdigit() for ch in key)
         or unicodedata.category(key[0]) in {"So", "Sk"}
     }
+    scope = project.strip() if project else ""
+    if project is not None and not scope:
+        return []
+    project_filter = (
+        re.compile(r"(?<!\w)" + re.escape(scope) + r"(?!\w)", re.I) if scope else None
+    )
+    scope_terms = _terms(scope)
+    named = set()
     ranked = []
     for path, title, index in _entries():
         if path in exclude:
             continue
         counts = Counter()
-        for number, terms, plain in index:
+        scoped_lines = None
+        for number, terms, plain, lead in index:
+            if not scope and lead and lead in keys and len(lead) >= 3:
+                named.add(lead)
             if not required.issubset(terms):
                 continue
             overlap = keys & terms
@@ -142,19 +185,36 @@ def search(query, limit=5, *, exclude=()):
                 and (overlap <= title or overlap == {"owner"})
             ):
                 continue
+            if project_filter:
+                # Reject unrelated passages before they consume this note's quota.
+                if not (scope_terms <= plain or scope_terms <= title):
+                    continue
+                if scoped_lines is None:
+                    scoped_lines = (read(path) or "").splitlines()
+                if number > len(scoped_lines) or not _in_project(
+                    project_filter, path, scoped_lines[number - 1]
+                ):
+                    continue
             score = (len(overlap), len(keys & plain), len(keys & title))
             # A large repetitive note cannot contribute more than limit
             # results at any one rank. Keep ties in original line order.
             if counts[score] < limit:
                 counts[score] += 1
-                ranked.append((score, path, number, terms))
+                ranked.append((score, path, number, terms, plain, title))
     hits = []
     checked = {}
-    for score, path, number, terms in sorted(ranked, key=lambda r: r[0], reverse=True):
+    for score, path, number, terms, plain, title in sorted(
+        ranked, key=lambda r: r[0], reverse=True
+    ):
+        # A link alone is not evidence that the passage is about the project.
+        if named and not (named & (plain | title)):
+            continue
         if path not in checked:
             checked[path] = (read(path) or "").splitlines()
         lines = checked[path]
         if number > len(lines) or _terms(lines[number - 1]) != terms:
+            continue
+        if project_filter and not _in_project(project_filter, path, lines[number - 1]):
             continue
         hits.append(
             {

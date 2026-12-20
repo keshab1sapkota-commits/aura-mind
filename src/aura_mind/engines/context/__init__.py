@@ -12,8 +12,16 @@ def _priority(item):
 
 def briefing(project: str | None = None) -> dict:
     cap = settings()["context_bytes"]
+    scope = project.strip() if project else ""
+    pattern = (
+        re.compile(r"(?<!\w)" + re.escape(scope) + r"(?!\w)", re.I) if scope else None
+    )
     board = []
     for item in requests():
+        if pattern and not (
+            pattern.search(item["request"]) or pattern.search(item["path"][6:-3])
+        ):
+            continue
         address = f"For {item['receiver'] or 'unassigned'}"
         if item["sender"]:
             address += f" from {item['sender']}"
@@ -21,8 +29,9 @@ def briefing(project: str | None = None) -> dict:
     projects = [
         (p, v.strip())
         for p, v in notes(folders=("projects",))
-        if not project
-        or re.search(r"\b" + re.escape(project.strip()) + r"\b", p[9:-3], re.I)
+        if not pattern
+        or pattern.search(p[9:-3])
+        or pattern.search(re.sub(r"\[\[[^\[\]]*\]\]", "", v))
     ]
     projects.sort(key=_priority)
     # Reserve room for each source before spending spare bytes on detail.

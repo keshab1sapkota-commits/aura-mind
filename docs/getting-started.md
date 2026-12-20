@@ -24,14 +24,19 @@ Look for sea green and ivory in the approved passage. Mira owns the proof. The r
 
 The board recognizes headings such as `## For Claude from Codex`. The built-in
 Harbor example has an unassigned task, so filtering for Claude returns an empty list.
-Use the unfiltered board to include unassigned items. A project filter matches
-words in project filenames. The briefing always includes the shared board first.
+Use the unfiltered board to include unassigned items. A scoped briefing matches the project name in project filenames or body text
+and includes only matching board requests. A link alone in a project note
+does not qualify it for the briefing.
 If truncated, read the board and shortened notes directly before acting.
 
 Any note with a `superseded_by` property is excluded from current results,
 including direct reads. The health report counts it separately. Search favors
 direct statements over links and recognizes a few owner-related paraphrases.
-Weak matches can still occur. Comparison flags some common opposites for
+Search also handles common English plurals and separates year-like numbers
+in receipt IDs such as `KS-2024` from standalone years. A capitalized name
+at the start of a project log can narrow results. For an explicit scope use
+`aura search "palette" --project Harbor` or the MCP search argument `project`.
+This requires the name in the passage or filename. Weak matches can still occur. Comparison flags some common opposites for
 review and never decides whether to merge notes.
 
 Repeated searches in the same process reuse an in-memory term index. Each

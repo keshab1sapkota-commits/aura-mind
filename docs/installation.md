@@ -21,7 +21,9 @@ uv run --no-project --python ">=3.11" python installer/lab.py ask $Lab --agent c
 ```
 
 Choose `codex`, `claude-code` or `antigravity`. The Antigravity launcher permits
-read-only search, read and health MCP requests. Keep prompts fictional.
+the eight read-only Aura lab tools for the session. A missing model triggers
+one fresh startup attempt before tool activity. If it persists, the launcher
+returns an error. Keep prompts fictional.
 
 Close lab sessions before switching versions or moving the lab. Replace
 `install` in the setup command with one of these actions.

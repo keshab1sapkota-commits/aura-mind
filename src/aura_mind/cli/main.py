@@ -81,7 +81,9 @@ def main():
             command.add_argument("--receiver")
         if name == "briefing":
             command.add_argument("--project")
-    sub.add_parser("search").add_argument("value")
+    lookup = sub.add_parser("search")
+    lookup.add_argument("value")
+    lookup.add_argument("--project")
     reader = sub.add_parser("read")
     reader.add_argument("value")
     reader.add_argument(
@@ -139,7 +141,7 @@ def main():
         except (ValueError, TypeError, OSError, sqlite3.Error, EOFError) as exc:
             parser.error(str(exc))
     elif cmd == "search":
-        result = search(args.value)
+        result = search(args.value, project=args.project)
     elif cmd == "board":
         result = requests(args.receiver)
     elif cmd == "briefing":

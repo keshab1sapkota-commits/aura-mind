@@ -91,7 +91,33 @@ def ask(release, agent, prompt):
     )
 
 
+class MissingModel(RuntimeError):
+    """The client could not start a model, before any tool was called."""
+
+
 def antigravity(work, server, prompt, env):
+    """Retry a failed model startup once in a new process. Never replay tool calls."""
+    try:
+        return _acp(work, server, prompt, env)
+    except MissingModel:
+        print("Antigravity model unavailable. Retrying once.", file=sys.stderr)
+        time.sleep(2)
+        return _acp(work, server, prompt, env)
+
+
+def _check_answer(text, activity):
+    if not text.strip():
+        raise RuntimeError("Antigravity returned no answer")
+    if (
+        "plan model not specified" in text.casefold()
+        or "failed to construct executor" in text.casefold()
+    ):
+        if not activity and "plan model not specified" in text.casefold():
+            raise MissingModel("Antigravity has no active model")
+        raise RuntimeError("Antigravity executor failed")
+
+
+def _acp(work, server, prompt, env):
     """Use ACP for per-session servers without registering a global plugin."""
     process = subprocess.Popen(
         [
@@ -123,8 +149,10 @@ def antigravity(work, server, prompt, env):
         process.stdin.flush()
 
     answers = []
+    activity = False
 
     def request(number, method, **params):
+        nonlocal activity
         send(id=number, method=method, params=params)
         deadline = time.monotonic() + 150
         while True:
@@ -138,10 +166,13 @@ def antigravity(work, server, prompt, env):
                 if item.get("id") != number:
                     continue
                 if "error" in item:
+                    _check_answer(str(item["error"]), activity)
                     raise RuntimeError(str(item["error"]))
                 return item["result"]
             if item["method"] == "session/update":
                 update = item["params"]["update"]
+                if update.get("sessionUpdate") in {"tool_call", "tool_call_update"}:
+                    activity = True
                 if update.get("sessionUpdate") == "tool_call_update":
                     print("tool status", update.get("status"), file=sys.stderr)
                 if update.get("sessionUpdate") == "agent_message_chunk":
@@ -149,6 +180,7 @@ def antigravity(work, server, prompt, env):
                 elif update.get("sessionUpdate") == "tool_call":
                     print(update.get("title", ""), file=sys.stderr)
             elif item["method"] == "session/request_permission":
+                activity = True
                 call = item["params"]["toolCall"]
                 title = call.get("title", "").lower()
 
@@ -156,6 +188,11 @@ def antigravity(work, server, prompt, env):
                     "mcp tool aura_search",
                     "mcp tool aura_read",
                     "mcp tool aura_health",
+                    "mcp tool aura_context",
+                    "mcp tool aura_crew_read",
+                    "mcp tool aura_expand",
+                    "mcp tool aura_status",
+                    "mcp tool aura_analyze",
                 }
                 option = next(
                     (
@@ -191,8 +228,11 @@ def antigravity(work, server, prompt, env):
             cwd=str(work),
             mcpServers=[dict(name=SERVER, env=[], command=server.as_posix(), args=[])],
         )
+        models = session.get("models") or {}
+        if "currentModelId" in models and not models["currentModelId"]:
+            raise MissingModel("Antigravity has no active model")
         prompt = (
-            "Session context: use the aura-mind-lab MCP server via your MCP tool discovery. For Aura lookups inspect its aura_search and aura_read schemas and invoke them through MCP. If discovery fails, say so. "
+            "Session context: use the aura-mind-lab MCP server via your MCP tool discovery. For Aura lookups inspect the relevant Aura tool schemas and invoke them through MCP. If discovery fails, say so. "
             + prompt
         )
         result = request(
@@ -203,8 +243,7 @@ def antigravity(work, server, prompt, env):
         )
         if result.get("stopReason") != "end_turn":
             raise RuntimeError(str(result.get("stopReason")))
-        if not "".join(answers).strip():
-            raise RuntimeError("Antigravity returned no answer")
+        _check_answer("".join(answers), activity)
         print("".join(answers))
     finally:
         process.stdin.close()
