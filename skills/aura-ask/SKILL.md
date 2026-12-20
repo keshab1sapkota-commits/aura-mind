@@ -1,6 +1,6 @@
 ---
 name: aura-ask
-description: Look up facts or prior work in notes, including single-value answers. Verify original sources and respect requested output format.
+description: For the Aura Mind Obsidian lab, look up facts or prior work in notes, including single-value answers. Verify original sources and respect requested output format.
 ---
 
 # Aura Ask

@@ -11,6 +11,10 @@ from mcp.client.stdio import stdio_client
 from aura_mind import team
 
 
+def operator(room):
+    return team.Room(room.name, actor="operator", channel="cli")
+
+
 @pytest.fixture
 def room(tmp_path, monkeypatch):
     monkeypatch.setattr(team, "ROOT", tmp_path / "rooms")
@@ -57,25 +61,25 @@ def test_pending_and_rejection_are_not_memory(room):
     review = room.review(2)
     assert review["claim"] == "KITE-73"
     with pytest.raises(PermissionError):
-        room.decide(2, review["digest"], "yes")
-    room.decide(2, review["digest"], "reject 2")
+        operator(room).decide(2, review["digest"], "yes")
+    operator(room).decide(2, review["digest"], "reject 2")
     assert room.search("KITE") == []
     with pytest.raises(ValueError):
-        room.decide(2, review["digest"], "approve 2")
+        operator(room).decide(2, review["digest"], "approve 2")
 
 
 def test_only_reviewed_evidence_is_published(room):
     handoff(room)
     room.propose(1, "Claude", "KITE-73", "Printer P7")
     with pytest.raises(ValueError):
-        room.decide(2, "invalid", "approve 2")
-    room.decide(2, room.review(2)["digest"], "approve 2")
+        operator(room).decide(2, "invalid", "approve 2")
+    operator(room).decide(2, room.review(2)["digest"], "approve 2")
     assert team.Room("paper").search("kite")[0]["claim"] == "KITE-73"
     room.propose(3, "Claude", "Unverified", "Printer P7")
     original = room.review(4)
     handoff(room, 4, "Printer changed")
     with pytest.raises(ValueError):
-        room.decide(4, original["digest"], "approve 4")
+        operator(room).decide(4, original["digest"], "approve 4")
     assert not room.search("Unverified")
 
 
@@ -183,7 +187,8 @@ server.main()"""
         async with ClientSession(reader, writer) as client:
             await client.initialize()
             names = {t.name for t in (await client.list_tools()).tools}
-            assert names == {
+            assert "aura_read" in names
+            assert {n for n in names if n.startswith("team_")} == {
                 "team_snapshot",
                 "team_check_summary",
                 "team_search",
@@ -230,7 +235,7 @@ server.main()"""
             assert "cobalt" not in str(
                 await client.call_tool("team_search", {"query": "cobalt"})
             )
-            room.decide(1, room.review(1)["digest"], "approve 1")
+            operator(room).decide(1, room.review(1)["digest"], "approve 1")
             assert "cobalt" in str(
                 await client.call_tool("team_search", {"query": "cobalt"})
             )
@@ -244,7 +249,7 @@ server.main()"""
             }
             change = dict(args, revision=2, claim="violet", supersedes=1)
             assert not (await client.call_tool("team_propose", change)).isError
-            room.decide(3, room.review(3)["digest"], "approve 3")
+            operator(room).decide(3, room.review(3)["digest"], "approve 3")
             for history in (False, True):
                 result = await client.call_tool(
                     "team_search",
@@ -254,7 +259,7 @@ server.main()"""
                     not result.isError and ("cobalt" in str(result.content)) == history
                 )
             room.propose(4, "Lee", "Project scope: cobalt covers", "Paper")
-            room.decide(5, room.review(5)["digest"], "approve 5")
+            operator(room).decide(5, room.review(5)["digest"], "approve 5")
             found = await client.call_tool(
                 "team_search", {"query": "cover material", "across_scopes": True}
             )
@@ -278,7 +283,11 @@ main()"""
     async with stdio_client(params) as streams:
         async with ClientSession(*streams) as client:
             await client.initialize()
-            assert {t.name for t in (await client.list_tools()).tools} == {
+            assert {
+                t.name
+                for t in (await client.list_tools()).tools
+                if t.name.startswith("team_")
+            } == {
                 "team_search",
                 "team_snapshot",
                 "team_check_summary",

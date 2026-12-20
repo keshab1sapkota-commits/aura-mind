@@ -13,6 +13,6 @@ flowchart TD
     Reader --> Lab[Invented Markdown]
 ```
 
-The embedded sample is the only supported vault. Allowlisted directories, restricted names, link checks and explicit approved metadata reduce accidental exposure. This prototype assumes a trusted installation directory. Agents with other filesystem tools retain their own access.
+The default is the embedded sample. An explicitly selected [synthetic workspace](workspaces.md) uses a separate read-only profile. Allowlisted directories, restricted names, link checks and explicit approved metadata reduce accidental exposure. This prototype assumes a trusted installation directory. Agents with other filesystem tools retain their own access.
 
 Safety helpers compare fingerprints and classify potential restores in memory. Transactions, persistent approvals, rollback, locking, real-vault indexing and automation need separate implementations and acceptance tests. No operation registered by this release can commit changes.

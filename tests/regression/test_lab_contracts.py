@@ -55,7 +55,9 @@ def test_briefing_uses_a_utf8_byte_budget(lab, extra):
 def test_broken_link_is_reported_with_its_source(lab):
     note(lab, "wiki/A.md", "See [[B]]\nSee [[Missing]]")
     note(lab, "wiki/B.md", "Existing")
-    assert check()["unresolved"] == [{"source": "wiki/A.md", "line": 6, "target": None}]
+    assert check()["unresolved"] == [
+        {"source": "wiki/A.md", "line": 6, "target": None, "link": "Missing"}
+    ]
 
 
 def test_cli_status_and_read_exit_codes(monkeypatch, capsys):

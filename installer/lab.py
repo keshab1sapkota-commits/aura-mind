@@ -1,4 +1,4 @@
-"""Manage isolated, recoverable Aura Mind installations on Windows."""
+"""Manage isolated, recoverable Aura Mind installations for local clients."""
 
 import argparse
 import io
@@ -12,6 +12,7 @@ import uuid
 import zipfile
 from pathlib import Path
 
+from session import config_file, executable, team_args
 from stage_lab import HOSTS, ROOT, stage
 
 MARKER = "Aura Mind managed lab v1"
@@ -63,7 +64,28 @@ def commit_for(ref):
     ).strip()
 
 
-def build(directory, commit):
+def configure(work, server, team=None, profile=None):
+    target = config_file(work)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    example = (ROOT / "adapters" / work.name / "mcp.example").read_text(encoding="utf8")
+    args = team_args(team)
+    if profile:
+        args += ["--profile", str(profile)]
+    if work.name == "codex":
+        config = example.replace(
+            '"REPLACE_WITH_EXE"', json.dumps(server.as_posix(), ensure_ascii=False)
+        )
+        config += "\nargs = " + json.dumps(args) + "\n"
+        tomllib.loads(config)
+    else:
+        data = json.loads(example)
+        data["mcpServers"]["aura-mind-lab"].update(command=server.as_posix(), args=args)
+        config = json.dumps(data, indent=2, ensure_ascii=False)
+    with target.open("x", encoding="utf8") as file:
+        file.write(config)
+
+
+def build(directory, commit, team=None, profile=None):
     release = directory / uuid.uuid4().hex[:12]
     release.mkdir()
     source = release / "source"
@@ -85,23 +107,22 @@ def build(directory, commit):
         env=env,
         stdout=sys.stderr,
     )
-    scripts = source / ".venv/Scripts"
     for cmd in ("status", "check", "test"):
         subprocess.run(
-            [scripts / "aura.exe", cmd],
+            [executable(source, "aura"), cmd],
             cwd=source,
             env=env,
             check=True,
             stdout=subprocess.DEVNULL,
         )
-    server = scripts / "aura-mcp.exe"
+    server = executable(source, "aura-mcp")
     if (
         not server.is_file()
         or len(list((source / "skills").glob("aura-*/SKILL.md"))) != 16
     ):
         raise ValueError("Incomplete MCP or skill installation")
     subprocess.run(
-        [scripts / "python.exe", ROOT / "installer/probe.py", server],
+        [executable(source, "python"), ROOT / "installer/probe.py", server],
         check=True,
         cwd=source,
         env=env,
@@ -111,18 +132,7 @@ def build(directory, commit):
     for host in HOSTS:
         work = release / host
         stage(host, work, source)
-        example = (ROOT / "adapters" / host / "mcp.example").read_text(encoding="utf8")
-        config = example.replace("REPLACE_WITH_EXE", server.as_posix())
-        if host == "codex":
-            target = work / ".codex/config.toml"
-            target.parent.mkdir()
-            tomllib.loads(config)
-        else:
-            target = work / (
-                ".mcp.json" if host == "claude-code" else "mcp_config.json"
-            )
-            json.loads(config)
-        target.write_text(config, encoding="utf8")
+        configure(work, server, team, profile)
     version = tomllib.loads((source / "pyproject.toml").read_text(encoding="utf8"))[
         "project"
     ]["version"]
@@ -131,7 +141,18 @@ def build(directory, commit):
     )
 
 
-def manage(base, action, ref="HEAD"):
+def manage(base, action, ref="HEAD", team=None, profile=None):
+    team_args(team)
+    if profile is not None and (
+        action != "install"
+        or not Path(profile).is_absolute()
+        or not Path(profile).is_file()
+    ):
+        raise ValueError(
+            "Select an absolute synthetic profile file only during installation"
+        )
+    if team is not None and action != "install":
+        raise ValueError("Select a persistent room only during install")
     base = base.resolve()
     if action == "install":
         commit_for(ref)
@@ -161,7 +182,17 @@ def manage(base, action, ref="HEAD"):
     ] != str(directory):
         repair = action in ("repair", "status", "ask")
         commit = state["commit"] if repair else commit_for(ref)
-        new = build(directory, commit)
+        room = state.get("team") if state else team
+        profile = state.get("profile") if state else profile
+        new = (
+            build(directory, commit, room, profile)
+            if room or profile
+            else build(directory, commit)
+        )
+        if profile:
+            new["profile"] = str(profile)
+        if room:
+            new["team"] = room
         new["previous"] = None
         if state:
             new["previous"] = (
@@ -191,17 +222,38 @@ def main():
     parser.add_argument("--ref", help="Trusted local Git revision (default HEAD)")
     parser.add_argument("--agent", choices=HOSTS)
     parser.add_argument("--prompt")
+    parser.add_argument(
+        "--team", metavar="ROOM", help="Opt into a synthetic room for install or ask"
+    )
+    parser.add_argument(
+        "--profile", help="Absolute path of a synthetic workspace profile for install"
+    )
     args = parser.parse_args()
+    if args.team is not None and args.action not in ("install", "ask"):
+        parser.error("--team is for install or ask")
     if args.ref and args.action not in ("install", "update"):
         parser.error("--ref is for install or update")
     if args.action == "ask" and not (args.agent and args.prompt):
         parser.error("ask needs --agent and --prompt")
     try:
-        result = manage(args.lab, args.action, args.ref or "HEAD")
+        team_args(args.team)
+        result = manage(
+            args.lab,
+            args.action,
+            args.ref or "HEAD",
+            args.team if args.action == "install" else None,
+            args.profile,
+        )
         if args.action == "ask":
             from session import ask
 
-            ask(Path(result["release"]), args.agent, args.prompt)
+            ask(
+                Path(result["release"]),
+                args.agent,
+                args.prompt,
+                args.team or result.get("team"),
+                result.get("profile"),
+            )
         else:
             print(json.dumps(result, indent=2))
     except (OSError, ValueError, subprocess.SubprocessError, RuntimeError) as exc:

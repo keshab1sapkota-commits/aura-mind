@@ -1,6 +1,6 @@
 ---
 name: aura-compress
-description: Condense historical records into traceable summaries.
+description: For the Aura Mind Obsidian lab, condense historical records into traceable summaries.
 ---
 
 # Aura Compress

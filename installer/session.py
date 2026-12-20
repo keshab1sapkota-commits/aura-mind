@@ -3,6 +3,7 @@
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -11,45 +12,94 @@ import time
 import tomllib
 from pathlib import Path
 
+from stage_lab import HOSTS, PLUGIN
+
 SERVER = "aura-mind-lab"
 
 
+def executable(source, name):
+    return (
+        source / ".venv" / (f"Scripts/{name}.exe" if os.name == "nt" else f"bin/{name}")
+    )
+
+
+def team_args(room):
+    if room is None:
+        return []
+    if not isinstance(room, str) or not re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", room
+    ):
+        raise ValueError("Invalid team room")
+    return ["--team", room]
+
+
+def config_file(work):
+    return (
+        work
+        / {
+            "codex": ".codex/config.toml",
+            "claude-code": ".mcp.json",
+            "antigravity": PLUGIN / "mcp_config.json",
+        }[work.name]
+    )
+
+
 def config(work):
-    if work.name == "codex":
-        data = tomllib.loads((work / ".codex/config.toml").read_text(encoding="utf8"))
-        return data["mcp_servers"][SERVER]
-    filename = ".mcp.json" if work.name == "claude-code" else "mcp_config.json"
-    return json.loads((work / filename).read_text(encoding="utf8"))["mcpServers"][
-        SERVER
-    ]
+    try:
+        text = config_file(work).read_text(encoding="utf8")
+        if work.name == "codex":
+            return tomllib.loads(text)["mcp_servers"][SERVER]
+        return json.loads(text)["mcpServers"][SERVER]
+    except (KeyError, TypeError, ValueError, FileNotFoundError) as exc:
+        raise ValueError("Invalid client settings. Run repair.") from exc
 
 
-def ask(release, agent, prompt):
+def ask(release, agent, prompt, team=None, profile=None):
+    if agent not in HOSTS:
+        raise ValueError("Unknown client")
     work = release / agent
     settings = config(work)
-    server = release / "source/.venv/Scripts/aura-mcp.exe"
+    server = executable(release / "source", "aura-mcp")
+    server_args = team_args(team)
+    if profile is not None:
+        if not Path(profile).is_absolute() or not Path(profile).is_file():
+            raise ValueError("Choose an existing synthetic profile by absolute path")
+        server_args += ["--profile", str(profile)]
     if (
-        Path(settings["command"]) != server
+        not isinstance(settings, dict)
+        or set(settings) - {"command", "args"}
+        or not isinstance(settings.get("command"), str)
+        or Path(settings["command"]) != server
         or not server.is_file()
-        or settings.get("args")
+        or server.resolve() != server
+        or settings.get("args", [])
+        not in (server_args, server_args[2:] if team else server_args)
     ):
-        raise ValueError("Unexpected server. Run repair.")
+        raise ValueError(
+            "Unexpected server or room. Run repair or select the configured room."
+        )
     env = {k: v for k, v in os.environ.items() if not k.startswith("CODEX_")}
     if agent == "antigravity":
-        return antigravity(work, server, prompt, env)
+        return antigravity(work, server, prompt, env, server_args)
     if agent == "claude-code":
         env.update(
             CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
             CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
         )
         args = [
-            "claude.exe",
+            "claude.exe" if os.name == "nt" else "claude",
             "-p",
             "--setting-sources",
             "project",
             "--strict-mcp-config",
             "--mcp-config",
-            str(work / ".mcp.json"),
+            json.dumps(
+                {
+                    "mcpServers": {
+                        SERVER: {"command": server.as_posix(), "args": server_args}
+                    }
+                }
+            ),
             "--no-session-persistence",
             "--permission-mode",
             "dontAsk",
@@ -59,8 +109,13 @@ def ask(release, agent, prompt):
             "Skill,Read(.claude/skills/**),mcp__aura-mind-lab",
         ]
     else:
-        npm = Path(os.environ["APPDATA"]) / "npm/node_modules/@openai/codex"
-        exe = next(npm.rglob("codex.exe"), None) or shutil.which("codex.exe")
+        exe = shutil.which("codex.exe" if os.name == "nt" else "codex")
+        if os.name == "nt" and os.environ.get("APPDATA"):
+            npm = Path(os.environ["APPDATA"]) / "npm/node_modules/@openai/codex"
+            exe = next(
+                npm.glob("node_modules/@openai/codex-win32-*/vendor/*/bin/codex.exe"),
+                exe,
+            )
         if not exe:
             raise ValueError("Codex CLI executable not found")
         args = [
@@ -73,8 +128,9 @@ def ask(release, agent, prompt):
             "--skip-git-repo-check",
             "-c",
             'approval_policy="never"',
+            *(["-c", 'windows.sandbox="elevated"'] if os.name == "nt" else []),
             "-c",
-            'windows.sandbox="elevated"',
+            "mcp_servers.aura-mind-lab.args=" + json.dumps(server_args),
             "-c",
             'mcp_servers.aura-mind-lab.default_tools_approval_mode="approve"',
             "-c",
@@ -95,14 +151,14 @@ class MissingModel(RuntimeError):
     """The client could not start a model, before any tool was called."""
 
 
-def antigravity(work, server, prompt, env):
+def antigravity(work, server, prompt, env, server_args=()):
     """Retry a failed model startup once in a new process. Never replay tool calls."""
     try:
-        return _acp(work, server, prompt, env)
+        return _acp(work, server, prompt, env, server_args)
     except MissingModel:
         print("Antigravity model unavailable. Retrying once.", file=sys.stderr)
         time.sleep(2)
-        return _acp(work, server, prompt, env)
+        return _acp(work, server, prompt, env, server_args)
 
 
 def _check_answer(text, activity):
@@ -117,11 +173,39 @@ def _check_answer(text, activity):
         raise RuntimeError("Antigravity executor failed")
 
 
-def _acp(work, server, prompt, env):
+def allowed_call(title, team):
+    reads = {
+        "aura_search",
+        "aura_read",
+        "aura_health",
+        "aura_context",
+        "aura_crew_read",
+        "aura_expand",
+        "aura_status",
+        "aura_analyze",
+        "read_resource",
+        "list_resources",
+        "list_resource_templates",
+    }
+    room = {
+        "team_search",
+        "team_snapshot",
+        "team_assign",
+        "team_complete",
+        "team_handoff",
+        "team_propose",
+        "team_check_summary",
+    }
+    return title.startswith("mcp tool ") and title.removeprefix("mcp tool ") in (
+        reads | room if team else reads
+    )
+
+
+def _acp(work, server, prompt, env, server_args):
     """Use ACP for per-session servers without registering a global plugin."""
     process = subprocess.Popen(
         [
-            "agy.exe",
+            "agy.exe" if os.name == "nt" else "agy",
             "acp",
             "--sandbox",
             "--disable-telemetry",
@@ -184,16 +268,7 @@ def _acp(work, server, prompt, env):
                 call = item["params"]["toolCall"]
                 title = call.get("title", "").lower()
 
-                allowed = title in {
-                    "mcp tool aura_search",
-                    "mcp tool aura_read",
-                    "mcp tool aura_health",
-                    "mcp tool aura_context",
-                    "mcp tool aura_crew_read",
-                    "mcp tool aura_expand",
-                    "mcp tool aura_status",
-                    "mcp tool aura_analyze",
-                }
+                allowed = allowed_call(title, "--team" in server_args)
                 option = next(
                     (
                         x
@@ -226,15 +301,18 @@ def _acp(work, server, prompt, env):
             2,
             "session/new",
             cwd=str(work),
-            mcpServers=[dict(name=SERVER, env=[], command=server.as_posix(), args=[])],
+            mcpServers=[
+                dict(
+                    name=SERVER,
+                    env=[],
+                    command=server.as_posix(),
+                    args=list(server_args),
+                )
+            ],
         )
         models = session.get("models") or {}
         if "currentModelId" in models and not models["currentModelId"]:
             raise MissingModel("Antigravity has no active model")
-        prompt = (
-            "Session context: use the aura-mind-lab MCP server via your MCP tool discovery. For Aura lookups inspect the relevant Aura tool schemas and invoke them through MCP. If discovery fails, say so. "
-            + prompt
-        )
         result = request(
             3,
             "session/prompt",

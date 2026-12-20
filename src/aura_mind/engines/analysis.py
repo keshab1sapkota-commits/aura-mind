@@ -131,13 +131,16 @@ class Learn(Input):
 
     def run(self):
         events = {}
+        counts = {}
         seen = set()
         for row in self.observations:
             if row.day > self.days:
                 raise ValueError("Day outside review period")
             seen.add(row.day)
+            counts[row.event] = counts.get(row.event, 0) + 1
             events.setdefault(row.event, set()).add(row.outcome)
         return dict(
+            repeated={key: n for key, n in counts.items() if n > 1},
             missing_days=sorted(set(range(1, self.days + 1)) - seen),
             failures=[k for k, v in events.items() if v == {"failure"}],
             successes=[k for k, v in events.items() if v == {"success"}],

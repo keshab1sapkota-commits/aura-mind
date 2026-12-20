@@ -54,7 +54,7 @@ def test_partial_results_and_io_error(lab, monkeypatch):
     report = check()
     assert report["notes"] == 1
     assert report["skipped"] == {"unreadable": 1}
-    assert report["ok"] is True
+    assert report["ok"] is False and report["incomplete"]
 
 
 def test_rejected_hardlink_is_counted(lab):

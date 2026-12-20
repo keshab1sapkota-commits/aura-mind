@@ -1,6 +1,6 @@
 ---
 name: aura-evaluate
-description: Measure search quality against known answers.
+description: For the Aura Mind Obsidian lab, measure search quality against known answers.
 ---
 
 # Aura Evaluate

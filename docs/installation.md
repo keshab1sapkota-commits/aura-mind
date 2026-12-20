@@ -80,3 +80,28 @@ and run `aura check` and `aura test`. The reader rejects hard-linked notes in
 the checkout. For installed, hard-linked samples it verifies the exact path and
 SHA-256 digest in the wheel's RECORD before parsing. Keep the checkout for
 the helpers and test suite.
+
+## Optional team session
+
+Pass --profile FILE to installer/lab.py install to use an absolute synthetic
+workspace profile in all three clients. Keep the profile outside the release.
+Pass --team demo to installer/lab.py install to stage a fictional room for
+the three hosts. Use --team demo with ask for one session in a read-only
+installation. If the selected room does not match the configured room, the
+launcher stops. Antigravity's managed workspace stages a plugin manifest,
+rules, skills and MCP configuration under .agents/plugins/aura-mind.
+The ACP launcher supplies its session configuration directly. Desktop
+discovery depends on the client and should be checked in a fresh workspace.
+
+## Optional desktop identity on Windows
+
+By default, unrecognized clients have read-only team access. To opt in for a
+specific trusted desktop executable, set AURA_CLIENT_PINS only in the local
+server environment to the absolute path of a JSON file outside the repository.
+The file maps a client name (antigravity, codex or claude-code) to an object
+with path and sha256. Use the exact absolute path of the executable creating
+both server pipes and the lowercase SHA-256 digest of that file. Reject
+untrusted binaries. Recheck the digest after updates. No identity is accepted
+from prompts. A changed binary or unknown process stays read-only. This
+identifies a client program on a trusted account and cannot prove user approval.
+Other platforms have read-only team MCP access.

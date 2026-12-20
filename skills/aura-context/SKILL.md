@@ -1,6 +1,6 @@
 ---
 name: aura-context
-description: Save project progress for later, resume a session or prepare a project briefing.
+description: For the Aura Mind Obsidian lab, save project progress for later, resume a session or prepare a project briefing.
 ---
 
 # Aura Context

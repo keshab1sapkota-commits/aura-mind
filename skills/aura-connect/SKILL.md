@@ -1,6 +1,6 @@
 ---
 name: aura-connect
-description: Trace existing links, backlinks and gaps between notes. Pair with aura-health for link audits.
+description: For the Aura Mind Obsidian lab, trace existing links, backlinks and gaps between notes. Pair with aura-health for link audits.
 ---
 
 # Aura Connect

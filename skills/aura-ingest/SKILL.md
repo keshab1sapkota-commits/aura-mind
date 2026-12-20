@@ -1,6 +1,6 @@
 ---
 name: aura-ingest
-description: Organize supplied documents or unstructured thoughts.
+description: For the Aura Mind Obsidian lab, organize supplied documents or unstructured thoughts.
 ---
 
 # Aura Ingest

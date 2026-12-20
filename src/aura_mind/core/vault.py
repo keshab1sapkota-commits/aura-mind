@@ -1,9 +1,11 @@
 import re
 import stat
 from collections import Counter
+from datetime import date
 
 import yaml
 
+from . import privacy
 from .privacy import FOLDERS, Skipped, checked_folder, note_chunks
 from .redact import redact
 
@@ -27,13 +29,111 @@ def _validate_header(header):
         raise Skipped("invalid_metadata") from exc
     if not isinstance(meta, dict):
         raise Skipped("invalid_metadata")
+    if privacy.active_profile():
+        return _profile_header(meta)
     if meta.get("private") is not False or meta.get("status") != "approved":
         raise Skipped("restricted")
     if "superseded_by" in meta:
         raise Skipped("superseded")
 
 
+def _profile_header(meta):
+    if any(not isinstance(key, str) or key.strip() != key for key in meta):
+        raise Skipped("invalid_metadata")
+    meta = {k.casefold(): v for k, v in meta.items()}
+    if "superseded_by" in meta:
+        raise Skipped("superseded")
+    if any(name in meta for name in ("confidential", "sensitive", "secret")):
+        raise Skipped("restricted")
+    if "type" in meta and (
+        not isinstance(meta["type"], str)
+        or meta["type"].strip().casefold()
+        in {"personal", "private", "approval", "credential"}
+    ):
+        raise Skipped("restricted")
+    if (
+        meta.get("private", False) is not False
+        or meta.get("draft", False) is not False
+        or meta.get("restricted", False) is not False
+        or meta.get("visibility", "public") != "public"
+        or (
+            meta.get("status", "active")
+            not in (
+                "active",
+                "approved",
+                "paused",
+                "planned",
+                "done",
+                "published",
+                "verified",
+                "current",
+            )
+            and not (meta.get("type") == "question" and meta.get("status") == "open")
+        )
+    ):
+        raise Skipped("restricted")
+    return {
+        k: redact(str(v))[:160]
+        for k, v in meta.items()
+        if k
+        in {
+            "type",
+            "status",
+            "updated",
+            "created",
+            "last_worked",
+            "last_agent",
+            "next_action",
+            "evidence",
+            "waiting_on",
+            "confidence",
+            "date",
+        }
+        and isinstance(v, (str, date))
+    }
+
+
+def _profile_note(path):
+    text = "".join(note_chunks(path)).replace("\r\n", "\n")
+    # Plain Markdown is allowed only in the explicitly selected profile.
+    if not text.startswith("---"):
+        if text.lstrip("\ufeff \n\t").startswith("---"):
+            raise Skipped("invalid_metadata")
+        return {}, text
+    header, separator, body = text[4:].partition("\n---")
+    if (
+        not text.startswith("---\n")
+        or not separator
+        or (body and not body.startswith("\n"))
+        or len(header.encode()) > 65536
+    ):
+        raise Skipped("invalid_metadata")
+    info = _validate_header(header)
+    # Index a small allowlist of public scalar fields at their original lines.
+    rows = [""]
+    for row in header.split("\n"):
+        key = row.partition(":")[0].casefold()
+        rows.append(
+            f"{key.replace('_', ' ')}: {info[key]}"
+            if key in info and "\n" not in info[key]
+            else ""
+        )
+    return info, "\n".join([*rows, ""]) + body
+
+
+def metadata(path):
+    if not privacy.active_profile():
+        return {}
+    try:
+        return _profile_note(path)[0]
+    except (Skipped, OSError, UnicodeDecodeError):
+        return {}
+
+
 def _raw_parts(path):
+    if privacy.active_profile():
+        yield _profile_note(path)[1]
+        return
     chunks = iter(note_chunks(path))
     text = ""
     for piece in chunks:
@@ -124,20 +224,30 @@ def read_window(path, offset=0, limit=PAGE_CHARS):
     page = read_page(path, offset, limit)
     if page is None:
         return None
-    if not offset and page["next_offset"] is None:
+    if not privacy.active_profile() and not offset and page["next_offset"] is None:
         return page["text"]
-    return page
+    return {"available": True, **page, "metadata": metadata(path)}
 
 
 def read(path):
     try:
         return _body(path)
-    except Skipped:
+    except Skipped as exc:
+        if not isinstance(exc.__cause__, FileNotFoundError) and str(exc) not in {
+            "restricted",
+            "superseded",
+        }:
+            privacy.warn_scan()
         return None
 
 
 def candidates(skipped: Counter, folders=FOLDERS):
     """Scan only approved roots. Count a nested folder once without entering it."""
+    profile = privacy.active_profile()
+    if profile:
+        for name, info in profile.candidates(skipped, folders):
+            yield name, profile.root / name, info
+        return
     for folder in folders:
         try:
             entries = sorted(checked_folder(folder).iterdir())
@@ -169,3 +279,5 @@ def notes(skipped: Counter | None = None, *, folders=FOLDERS):
             yield name, _body(name)
         except Skipped as exc:
             skipped[str(exc)] += 1
+    if set(skipped) - {"restricted", "superseded"}:
+        privacy.warn_scan()

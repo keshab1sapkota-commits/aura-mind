@@ -1,6 +1,6 @@
 ---
 name: aura-workflow
-description: Turn a repeatable job into a reusable procedure.
+description: For the Aura Mind Obsidian lab, turn a repeatable job into a reusable procedure.
 ---
 
 # Aura Workflow

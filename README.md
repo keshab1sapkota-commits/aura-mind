@@ -26,11 +26,18 @@ uv sync --locked --inexact --link-mode copy
 Expect three readable notes and four passing searches. See the
 [installation guide](docs/installation.md) for troubleshooting.
 
+## Test an Obsidian layout
+
+Use an [explicit synthetic workspace](docs/workspaces.md) to try nested wiki
+notes, project handoffs and a Markdown agent board without moving files.
+Use invented data only. Private folders and proposals are outside the reader.
+The optional team room adds simulated collaboration in a separate database.
+
 ## Explore
 
 The default lab has eight read-only MCP tools. The separate [team lab](docs/team-lab.md)
 lets agents work together on fictional tasks in a local SQLite room. It requires
-explicit selection and never opens an Obsidian vault.
+explicit selection and never writes Markdown.
 
 | Area | Available today |
 |---|---|

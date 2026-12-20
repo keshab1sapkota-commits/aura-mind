@@ -1,6 +1,6 @@
 ---
 name: aura-approval
-description: Prepare a reviewable change and check authorization.
+description: For the Aura Mind Obsidian lab, prepare a reviewable change and check authorization.
 ---
 
 # Aura Approval

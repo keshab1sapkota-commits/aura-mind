@@ -1,6 +1,6 @@
 ---
 name: aura-correct
-description: Use for mistakes, transcription errors, conflicting facts, duplicates and regression questions, even with both passages supplied in chat.
+description: For the Aura Mind Obsidian lab, use for mistakes, transcription errors, conflicting facts, duplicates and regression questions, even with both passages supplied in chat.
 ---
 
 # Aura Correct

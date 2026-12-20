@@ -1,6 +1,6 @@
 ---
 name: aura-health
-description: Check broken links, coverage and note integrity. Also load aura-connect when tracing relationships or proposing links.
+description: For the Aura Mind Obsidian lab, check broken links, coverage and note integrity. Also load aura-connect when tracing relationships or proposing links.
 ---
 
 # Aura Health

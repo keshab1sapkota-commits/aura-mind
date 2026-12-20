@@ -3,6 +3,8 @@ import json
 import sqlite3
 import sys
 
+from ..core import privacy
+from ..core.config import add_workspace_options, select_workspace
 from ..core.vault import PAGE_CHARS, read_window
 from ..engines.analysis import HELPERS, analyze
 from ..engines.collaboration import requests
@@ -53,10 +55,14 @@ def _team(args):
 
 def status():
     return {
-        "vault": "synthetic lab",
+        "vault": "explicit synthetic vault"
+        if privacy.active_profile()
+        else "synthetic lab",
         "writes": False,
         "skills": len(catalog()),
-        "search": "local keyword",
+        "search": "local keyword + QMD snapshot"
+        if privacy.active_profile() and privacy.active_profile().index
+        else "local keyword",
         "mcp": "stdio",
     }
 
@@ -79,6 +85,9 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     for name in [*commands, *catalog()]:
         command = sub.add_parser(name)
+        if name == "links":
+            command.add_argument("--path")
+            command.add_argument("--target")
         if name == "board":
             command.add_argument("--receiver")
         if name == "briefing":
@@ -123,7 +132,10 @@ def main():
                 action="store_true",
                 help="Find labeled preference candidates by shared topic",
             )
+    add_workspace_options(parser)
     args = parser.parse_args()
+    select_workspace(parser, args)
+    start = privacy.coverage_start()
     cmd = args.command
     if cmd in catalog():
         print(guide(cmd))
@@ -145,6 +157,8 @@ def main():
             parser.error(str(exc))
     elif cmd == "search":
         result = search(args.value, project=args.project)
+    elif cmd == "links":
+        result = graph(path=args.path, target=args.target)
     elif cmd == "board":
         result = requests(args.receiver)
     elif cmd == "briefing":
@@ -160,6 +174,8 @@ def main():
         result = compare(*args.texts)
     else:
         result = commands[cmd]()
+    if cmd in {"board", "briefing", "search", "links"}:
+        result = privacy.with_coverage(result, start)
     if cmd == "team" and args.action == "snapshot" and args.budget is not None:
         print(json.dumps(result, separators=(",", ":"), ensure_ascii=False))
     else:

@@ -1,2 +1,5 @@
-root: null
-allowed_folders: []
+# Explicit opt-in for a fictional test workspace. Never use personal notes.
+root: C:/path/to/fictional-vault
+# qmd_index: C:/path/to/offline-copy.sqlite
+# Optional single-word query translations, keyed by normalized search term.
+aliases: {}

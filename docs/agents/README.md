@@ -10,7 +10,7 @@ In PowerShell, from the checkout, choose unused experimental directories outside
 .\.venv\Scripts\python.exe installer\stage_lab.py antigravity "$env:TEMP\aura-antigravity-lab"
 ```
 
-Codex uses project-local `AGENTS.md` and `.agents/skills`. Claude Code uses `CLAUDE.md` and `.claude/skills`. Antigravity uses `GEMINI.md` and `.agents/skills`. Start the corresponding client in its new folder. Staged projects are snapshots. Use a fresh folder after updating the checkout.
+Codex uses project-local `AGENTS.md` and `.agents/skills`. Claude Code uses `CLAUDE.md` and `.claude/skills`. Antigravity stages a workspace plugin under .agents/plugins/aura-mind with rules and skills. Managed installs include the plugin MCP configuration. Start the corresponding client in its new folder. Staged projects are snapshots. Use a fresh folder after updating the checkout.
 
 Use the checkout's absolute `.venv/Scripts/aura-mcp.exe` path for the stdio server. The examples under `adapters/` show the host formats. The optional `installer/configure.ps1 -Agent codex` or `-Agent claude-code` prints a preview. Prefer a session-local server configuration during testing. The [team lab](../team-lab.md) requires its own explicitly selected room.
 

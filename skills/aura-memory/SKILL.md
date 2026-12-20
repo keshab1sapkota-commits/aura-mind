@@ -1,6 +1,6 @@
 ---
 name: aura-memory
-description: Classify durable knowledge or trace approved decisions. Use aura-context for session progress.
+description: Handle Aura Mind Obsidian requests such as "remember this", "from now on" or "I prefer". Trace approved decisions. Use aura-context for session progress.
 ---
 
 # Aura Memory
@@ -16,6 +16,8 @@ Classify a proposed memory or trace how it changed.
 - Memory History
 
 ## Procedure
+
+Check aura_status first. Never use a host memory file or change its rules as a substitute for Aura memory. A question about remembering is discussion only. Ask before queuing. If the selected server lacks team_propose, show the proposed wording in chat and explicitly say it was not stored. When asked to remember a fact, use a selected fictional room only. Prefer exact approved note paths or completed task references as evidence.
 
 Read the proposal ID from `proposal` and its review state from `status` on the receipt. Report both. Check equivalent units and quantities, including dozens, before submitting. Preserve negations, project, item, unit and source.
 

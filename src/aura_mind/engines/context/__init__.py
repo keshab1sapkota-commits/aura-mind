@@ -1,13 +1,36 @@
 import re
 
 from ...core.config import settings
-from ...core.vault import notes
+from ...core.privacy import active_profile
+from ...core.vault import metadata, notes
 from ..collaboration import requests
 
 
 def _priority(item):
     path = item[0].casefold()
     return 0 if "handoff" in path else 1 if "decision" in path else 2
+
+
+def _project_text(path, body):
+    if not active_profile():
+        return body.strip()
+    info = metadata(path)
+    summary = [
+        f"{k}: {info[k]}"
+        for k in ("status", "last_worked", "next_action", "waiting_on")
+        if k in info
+    ]
+    sections = re.split(r"(?m)(?=^## )", body)
+    sections.sort(
+        key=lambda s: (
+            0
+            if s.startswith("## Handoff")
+            else 1
+            if s.startswith("## Decisions")
+            else 2
+        )
+    )
+    return "\n".join(summary + [s.strip() for s in sections if s.strip()])
 
 
 def briefing(project: str | None = None) -> dict:
@@ -27,11 +50,12 @@ def briefing(project: str | None = None) -> dict:
             address += f" from {item['sender']}"
         board.append(f"{item['path']}:{item['line']} {address} {item['request']}")
     projects = [
-        (p, v.strip())
+        (p, _project_text(p, v))
         for p, v in notes(folders=("projects",))
         if not pattern
-        or pattern.search(p[9:-3])
-        or pattern.search(re.sub(r"\[\[[^\[\]]*\]\]", "", v))
+        or pattern.search(p.rsplit("/", 1)[-1][:-3])
+        or not active_profile()
+        and pattern.search(re.sub(r"\[\[[^\[\]]*\]\]", "", v))
     ]
     projects.sort(key=_priority)
     # Reserve room for each source before spending spare bytes on detail.

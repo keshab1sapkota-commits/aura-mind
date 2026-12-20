@@ -15,7 +15,11 @@ ROOT = Path(__file__).resolve().parents[2]
     [
         ("codex", "AGENTS.md", ".agents"),
         ("claude-code", "CLAUDE.md", ".claude"),
-        ("antigravity", "GEMINI.md", ".agents"),
+        (
+            "antigravity",
+            ".agents/plugins/aura-mind/rules/AGENTS.md",
+            ".agents/plugins/aura-mind",
+        ),
     ],
 )
 def test_stage_fresh_client(tmp_path, host, project_file, folder):
@@ -39,4 +43,7 @@ def test_stage_fresh_client(tmp_path, host, project_file, folder):
     result = subprocess.run(cmd, cwd=tmp_path, capture_output=True)
     assert result.returncode == 2
     assert instructions.read_text() == "custom instructions"
-    assert set(p.name for p in project.iterdir()) == {folder, project_file}
+    assert set(p.name for p in project.iterdir()) == {
+        Path(folder).parts[0],
+        Path(project_file).parts[0],
+    }

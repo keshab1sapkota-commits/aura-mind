@@ -1,6 +1,6 @@
 ---
 name: aura-crew
-description: Assign, receive or close work in a team room and coordinate agents on the Agent Board.
+description: For the Aura Mind Obsidian lab, assign, receive or close work in a team room and coordinate agents on the Agent Board.
 ---
 
 # Aura Crew

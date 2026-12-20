@@ -1,6 +1,6 @@
 ---
 name: aura-research
-description: Investigate an explicit question within a defined scope.
+description: For the Aura Mind Obsidian lab, investigate an explicit question within a defined scope.
 ---
 
 # Aura Research

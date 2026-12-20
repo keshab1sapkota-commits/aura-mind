@@ -30,7 +30,12 @@ async def test_stdio():
                 await client.read_resource("aura://analysis/workflow")
             )
             expand = next(t for t in tools if t.name == "aura_expand")
-            assert set(expand.inputSchema["properties"]) == {"path", "offset", "limit"}
+            assert set(expand.inputSchema["properties"]) == {
+                "path",
+                "offset",
+                "limit",
+                "target",
+            }
             scoped = await client.call_tool("aura_expand", {"path": "wiki/Harbor.md"})
             assert len(scoped.content) == 1
             assert json.loads(scoped.content[0].text)["source"] == "wiki/Harbor.md"

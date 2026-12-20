@@ -1,6 +1,6 @@
 ---
 name: aura-learn
-description: Review recurring outcomes and propose lessons.
+description: For the Aura Mind Obsidian lab, review recurring outcomes and propose lessons.
 ---
 
 # Aura Learn

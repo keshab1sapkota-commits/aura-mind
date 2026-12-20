@@ -7,7 +7,7 @@ Launch the installed aura-mcp executable over stdio. It opens no listener and us
 | aura_status | none | Active lab mode |
 | aura_search | query, optional limit | Up to ten candidate lines |
 | aura_read | path, optional offset and limit | Up to 4,096 characters of an approved note. Use a negative offset for the end. |
-| aura_expand | Optional path, offset and limit | Outgoing links for an exact source path or a page across sources. Up to 100 edges per call. |
+| aura_expand | Optional path, target, offset and limit | Outgoing links for an exact source path or backlinks for a target path. Up to 100 edges per call. |
 | aura_context | optional project | Open requests and a bounded briefing filtered by project filename |
 | aura_crew_read | optional receiver | Open tasks with assignment, source and line number |
 | aura_analyze | skill, payload | [Read-only evidence checks](../analysis.md) with schemas at `aura://analysis/{skill}` |
@@ -22,3 +22,17 @@ Search requires identifiers and requested emoji to occur on a matching line. A r
 The resource `aura://skills` lists skills. The prompt `workflow` accepts a short name such as `crew`. The default server has no write tools.
 
 The separate [team lab](../team-lab.md) uses `aura-mcp --team ROOM` and exposes seven room operations. It cannot approve memories.
+
+## Workspace options
+
+Start the server with the same --vault or --profile options as the CLI.
+See [synthetic workspaces](../workspaces.md). The optional --team ROOM
+adds collaboration tools to the eight reading and analysis tools. It never
+grants Markdown write access. Tool annotations distinguish room changes from
+reads. Unknown fields and mismatched types fail validation.
+
+aura_read returns JSON with available, text, offset, total, next_offset and
+permitted metadata. Unavailable paths return available=false and one generic
+reason. A search result with truncated=true needs a full read. An incomplete=true field marks partial results. A warning without a path
+is never a search hit.
+Check aura_health and avoid claims of absence when coverage is incomplete.

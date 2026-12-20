@@ -1,6 +1,9 @@
 """Bind a local Windows stdio session to the client that created both pipes."""
 
 import ctypes
+import hashlib
+import json
+import os
 import sys
 from ctypes import wintypes as w
 from pathlib import Path
@@ -18,7 +21,37 @@ def _client_for_image(image: Path) -> str | None:
         vendor
         / "codex-win32-arm64/vendor/aarch64-pc-windows-msvc/bin/codex.exe": "codex",
     }
-    return images.get(image)
+    if image in images:
+        return images[image]
+    # Optional operator-provided pins. Never trust a basename or information
+    # supplied in a tool request. A client upgrade requires a new digest.
+    policy = os.environ.get("AURA_CLIENT_PINS")
+    if not policy:
+        return None
+    path = Path(policy)
+    if (
+        not path.is_absolute()
+        or path.stat().st_size > 16384
+        or path.resolve(strict=True) != path
+    ):
+        return None
+    rules = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(rules, dict):
+        return None
+    matches = []
+    for name, pin in rules.items():
+        if name not in ("codex", "antigravity", "claude-code") or not isinstance(
+            pin, dict
+        ):
+            return None
+        if not isinstance(pin.get("path"), str) or image != Path(pin["path"]):
+            continue
+        if not image.is_absolute() or image.resolve(strict=True) != image:
+            return None
+        with image.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() == pin.get("sha256"):
+                matches.append(name)
+    return matches[0] if len(matches) == 1 else None
 
 
 def _pipe_image():
@@ -62,5 +95,5 @@ def peer_identity():
         return None
     try:
         return _client_for_image(_pipe_image())
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, RecursionError, RuntimeError):
         return None

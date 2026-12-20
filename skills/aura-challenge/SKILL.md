@@ -1,6 +1,6 @@
 ---
 name: aura-challenge
-description: Test an idea against evidence and previous decisions.
+description: For the Aura Mind Obsidian lab, test an idea against evidence and previous decisions.
 ---
 
 # Aura Challenge

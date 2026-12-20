@@ -25,8 +25,14 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
 Only the operator should run review. Inspect the claim, source and handoff.
 Type `approve 4` or `reject 4` in the terminal, or press Enter to cancel.
-The number is the proposal's creation revision. A changed handoff or completion
-makes a pending proposal stale. Reject it and submit a fresh one.
+The number is the proposal's creation revision. A handoff change, changed note source, or superseded replacement target
+makes a pending proposal stale. Completing an unrelated task does not.
+Use an approved note path such as wiki/Harbor.md or a completed task reference
+such as task:T41 as evidence. Plain labels are marked unverified. Review
+related claims and use an explicit replacement for conflicting guidance.
+Checks can flag simple negation and quantity changes, but cannot resolve
+semantic conflicts. Anyone with full access to the local account can modify
+this fictional room. No room decision authorizes writing Markdown.
 The source is supplied text. The lab cannot validate an external document.
 
 ## Agent interface

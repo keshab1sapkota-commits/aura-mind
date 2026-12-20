@@ -1,6 +1,7 @@
 """Opt-in fictional team rooms. No vault paths, settings or host registration."""
 
 import json
+import os
 import re
 import sqlite3
 import stat
@@ -10,8 +11,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from .core.redact import redact
+from .core.vault import read
 from .safety.fingerprints import fingerprint
-from .team_views import claim_key, compact, ranked
+from .team_views import claim_key, compact, compare_claims, ranked
 
 ROOT = Path.home() / ".aura-mind-lab"
 AGENT_ACTIONS = (
@@ -57,13 +59,33 @@ def _digest(obj):
     return fingerprint(json.dumps(obj, sort_keys=True).encode())
 
 
-def _state(events):
+def _source_digest(source, state):
+    if source.startswith("task:"):
+        task_id = _id(source[5:])
+        for task in state["closed"]:
+            if task["id"] == task_id:
+                return _digest(task)
+        raise ValueError("Cite an existing completed task")
+    if source.casefold().endswith(".md") or "/" in source or "\\" in source:
+        body = read(source)
+        if body is None:
+            raise ValueError("Cite a readable approved lab note")
+        return _digest(body)
+    return None
+
+
+def _state(events, revision):
     tasks = {}
     completed = []
+    steps = []
     handoff = {}
     proposals = {}
     dispositions = {}
     for rev, kind, item in events:
+        if kind == "propose" and "evidence_version" not in item:
+            # Upgrade an old fingerprint only when its original context matches.
+            if item.get("evidence") == _digest({**handoff, "completed": completed}):
+                item["evidence"] = _digest({**handoff, "completed": steps})
         # Keep audit metadata outside the client view and handoff fingerprints.
         item = {
             k: redact(v) if isinstance(v, str) else v
@@ -72,6 +94,7 @@ def _state(events):
         }
         if kind == "handoff":
             completed.append(item["done"])
+            steps.append(item["done"])
             handoff = {k: v for k, v in item.items() if k != "done"}
         elif kind == "assign":
             tasks[item["id"]] = item
@@ -81,9 +104,14 @@ def _state(events):
         elif kind == "propose":
             proposals[rev] = item
         elif kind in ("approve", "reject"):
-            dispositions[item["proposal"]] = kind
+            number = item["proposal"]
+            if kind == "approve" and "claim_digest" in item:
+                if item["claim_digest"] != _digest(proposals[number]):
+                    raise Conflict("Approved proposal no longer matches its review")
+            dispositions[number] = kind
     state = {
-        "revision": len(events),
+        "revision": revision,
+        "_evidence": {**handoff, "completed": steps},
         "handoff": {**handoff, "completed": completed},
         "open": [t for t in tasks.values() if "reply" not in t],
         "closed": [t for t in tasks.values() if "reply" in t],
@@ -110,27 +138,38 @@ class Room:
         self.path = ROOT / f"team-{self.name}.sqlite"
 
     @contextmanager
-    def _transaction(self, write=False):
+    def _transaction(self, write=False, *, kinds=None):
         _check_path(ROOT)
-        ROOT.mkdir(mode=0o700, exist_ok=True)
+        if write:
+            ROOT.mkdir(mode=0o700, exist_ok=True)
         for suffix in ("", "-journal", "-wal", "-shm"):
             _check_path(Path(str(self.path) + suffix))
+        if not write and not self.path.exists():
+            state, pending, memories = _state([], 0)
+            state["exists"] = False
+            yield None, (state, pending, memories)
+            return
+        uri = self.path.absolute().as_uri() + ("?mode=rwc" if write else "?mode=ro")
         with closing(
-            sqlite3.connect(self.path, timeout=10, isolation_level=None)
+            sqlite3.connect(uri, uri=True, timeout=10, isolation_level=None)
         ) as db:
-            db.execute("PRAGMA journal_mode=PERSIST")
+            if write:
+                db.execute("PRAGMA journal_mode=PERSIST")
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             try:
-                db.execute(
-                    "CREATE TABLE IF NOT EXISTS events(rev INTEGER PRIMARY KEY,kind TEXT NOT NULL,payload TEXT NOT NULL)"
-                )
-                events = [
-                    (r, k, json.loads(v))
-                    for r, k, v in db.execute(
-                        "SELECT rev,kind,payload FROM events ORDER BY rev"
+                if write:
+                    db.execute(
+                        "CREATE TABLE IF NOT EXISTS events(rev INTEGER PRIMARY KEY,kind TEXT NOT NULL,payload TEXT NOT NULL)"
                     )
-                ]
-                yield db, _state(events)
+                    db.execute("CREATE INDEX IF NOT EXISTS events_kind ON events(kind)")
+                revision = db.execute(
+                    "SELECT coalesce(max(rev),0) FROM events"
+                ).fetchone()[0]
+                sql = "SELECT rev,kind,payload FROM events"
+                if kinds is not None:
+                    sql += " WHERE kind IN (" + ",".join("?" for _ in kinds) + ")"
+                rows = db.execute(sql + " ORDER BY rev", kinds or ())
+                yield db, _state(((r, k, json.loads(v)) for r, k, v in rows), revision)
                 db.commit()
             except BaseException:
                 db.rollback()
@@ -138,7 +177,11 @@ class Room:
 
     def snapshot(self, receiver: str | None = None, budget: int | None = None) -> dict:
         """Tasks and handoff only. MCP defaults to 4096 bytes. Trust open_count and visible fields even if truncated. Expand only for missing details. Explicit null budget requests full history. Pending approvals are unknown."""
-        with self._transaction() as (_, (state, _, _)):
+        with self._transaction(kinds=("assign", "complete", "handoff")) as (
+            _,
+            (state, _, _),
+        ):
+            state.pop("_evidence")
             if receiver:
                 agent = _id(receiver).casefold()
                 state["open"] = [
@@ -173,12 +216,17 @@ class Room:
         across_scopes: bool = False,
     ) -> list[dict]:
         """Search approved memories by all terms. For personal, project and global preferences set across_scopes=true with a shared topic. It returns partial topic candidates, so verify each scope. Set history for replaced versions."""
-        with self._transaction() as (_, (_, _, memories)):
+        with self._transaction(kinds=("propose", "approve", "reject")) as (
+            _,
+            (_, _, memories),
+        ):
             return ranked(memories, query, limit, offset, history, across_scopes)
 
     def audit(self):
         """Operator view of committed actions, without claim or reply text."""
-        with self._transaction() as (db, _):
+        with self._transaction(kinds=()) as (db, _):
+            if db is None:
+                return []
             actions = []
             for rev, kind, payload in db.execute(
                 "SELECT rev,kind,payload FROM events ORDER BY rev"
@@ -242,7 +290,15 @@ class Room:
             item[key] = self.actor
         if any(redact(value) != value for value in item.values()):
             raise ValueError("Remove sensitive fields before submitting")
-        with self._transaction(True) as (db, (state, pending, memories)):
+        kinds = {
+            "assign": ("assign",),
+            "complete": ("assign", "complete"),
+            "handoff": (),
+        }
+        with self._transaction(True, kinds=kinds.get(kind)) as (
+            db,
+            (state, pending, memories),
+        ):
             if type(revision) is not int or state["revision"] != revision:
                 raise Conflict(
                     "Room changed. Read the latest revision and reconcile before retrying."
@@ -270,13 +326,17 @@ class Room:
                             "Replacement requires a current approved proposal ID"
                         )
                     item["supersedes"] = supersedes
-                item["evidence"] = _digest(state["handoff"])
+                item["evidence_version"] = 2
+                item["evidence"] = _digest(state["_evidence"])
+                item["source_digest"] = _source_digest(item["source"], state)
                 key = claim_key(item["claim"])
                 for number, existing in (current | pending).items():
                     if number in pending and existing["evidence"] != item["evidence"]:
                         continue
                     if (
                         existing["source"] == item["source"]
+                        and existing.get("source_digest") == item["source_digest"]
+                        and existing.get("scope") == item.get("scope")
                         and (
                             number in current
                             or existing.get("supersedes") == supersedes
@@ -339,11 +399,23 @@ class Room:
         claim: str,
         source: str,
         supersedes: int | None = None,
+        scope: str | None = None,
     ) -> dict:
         """Stage a claim for human review. Report proposal and status from this receipt. Use supersedes for replacements. Duplicates return the existing ID and status."""
+        if scope is not None and scope not in (
+            "task",
+            "project",
+            "agent",
+            "domain",
+            "general",
+            "personal",
+            "global",
+        ):
+            raise ValueError("Invalid memory scope")
         return self._submit(
             revision,
             "propose",
+            **({"scope": scope} if scope else {}),
             author=author,
             claim=claim,
             source=source,
@@ -354,12 +426,24 @@ class Room:
         if number not in pending:
             raise ValueError("Proposal missing or already reviewed")
         item = pending[number]
+        try:
+            source = _source_digest(item["source"], state)
+            status = "unverified label" if source is None else "verified"
+            if source != item.get("source_digest"):
+                status = "changed"
+        except ValueError:
+            status = "unavailable"
+        related, conflicts = compare_claims(item, memories)
         view = {
             "room": self.name,
             "proposal": number,
             **item,
-            "handoff": state["handoff"],
-            "stale": item["evidence"] != _digest(state["handoff"]),
+            "handoff": state["_evidence"],
+            "source_status": status,
+            "related": related,
+            "conflicts": conflicts,
+            "stale": item["evidence"] != _digest(state["_evidence"])
+            or status in ("changed", "unavailable"),
         }
         if "supersedes" in item:
             old = next(m for m in memories if m["proposal"] == item["supersedes"])
@@ -372,7 +456,10 @@ class Room:
             return self._review(state, pending, memories, number)
 
     def pending(self):
-        with self._transaction() as (_, (_, pending, _)):
+        with self._transaction(kinds=("propose", "approve", "reject")) as (
+            _,
+            (_, pending, _),
+        ):
             return list(pending)
 
     def _checkpoint_path(self, label):
@@ -383,13 +470,22 @@ class Room:
         path = self._checkpoint_path(label)
         if not self.path.exists():
             raise ValueError("Missing source room")
-        with self._transaction() as (db, (state, _, _)):
+        # Serialize publication among room writers. A failure leaves only
+        # a uniquely named partial file, never a blocked checkpoint label.
+        with self._transaction(True, kinds=()) as (db, (state, _, _)):
+            _check_path(path)
+            if path.exists():
+                raise FileExistsError("Checkpoint exists. Choose a new label.")
             events = list(
                 db.execute("SELECT rev,kind,payload FROM events ORDER BY rev")
             )
-        data = {"format": 1, "room": self.name, "events": events}
-        with path.open("x", encoding="utf-8") as f:
-            json.dump({"data": data, "digest": _digest(data)}, f)
+            data = {"format": 1, "room": self.name, "events": events}
+            staging = ROOT / f"checkpoint-{uuid4().hex}.partial"
+            with staging.open("x", encoding="utf-8") as f:
+                json.dump({"data": data, "digest": _digest(data)}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            staging.rename(path)
         return {"checkpoint": path.name, "revision": state["revision"]}
 
     def restore(self, label, destination):
@@ -421,6 +517,8 @@ class Room:
 
     def decide(self, number, digest, confirmation):
         """Operator interface only. Never register this method as an agent tool."""
+        if self.channel != "cli" or self.actor != "operator":
+            raise PermissionError("Use operator review in the local CLI")
         if confirmation not in (f"approve {number}", f"reject {number}"):
             raise PermissionError("Decision not confirmed")
         kind = confirmation.split()[0]
@@ -430,6 +528,17 @@ class Room:
                 raise Conflict(
                     "Evidence changed. Review again and replace stale proposals."
                 )
+            if kind == "approve" and view["conflicts"]:
+                raise Conflict(
+                    "Conflicting current claim. Submit an explicit replacement."
+                )
             return self._append(
-                db, state["revision"] + 1, kind, {"proposal": number, "digest": digest}
+                db,
+                state["revision"] + 1,
+                kind,
+                {
+                    "proposal": number,
+                    "digest": digest,
+                    "claim_digest": _digest(pending[number]),
+                },
             )

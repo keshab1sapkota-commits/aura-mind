@@ -50,6 +50,42 @@ def claim_key(text):
     return ("literal", text)
 
 
+def compare_claims(item, memories):
+    """Report related decisions; block only explicit conflicts in the same scope."""
+    from .engines.memory import compare
+
+    def shape(claim):
+        key = claim_key(claim)
+        if key[0] == "quantity":
+            return key[:3] + key[4:]
+        value = re.sub(r"\b(?:do not|not|never|always|avoid|do)\s+", "", claim.lower())
+        return re.sub(r"\b\d+(?:\.\d+)?\b", "#", value).rstrip(".")
+
+    related = []
+    conflicts = []
+    for old in memories:
+        if (
+            "superseded_by" in old
+            or old["proposal"] == item.get("supersedes")
+            or old.get("scope") != item.get("scope")
+        ):
+            continue
+        a, b = item["claim"], old["claim"]
+        tokens = set(re.findall(r"\w+", a.casefold()))
+        other = set(re.findall(r"\w+", b.casefold()))
+        if not tokens & other:
+            continue
+        if (
+            shape(a) == shape(b)
+            and claim_key(a) != claim_key(b)
+            and (compare(a, b) == "review meaning" or claim_key(a)[0] == "quantity")
+        ):
+            conflicts.append(old["proposal"])
+        if len(tokens & other) / len(tokens | other) >= 0.5:
+            related.append(old["proposal"])
+    return related, conflicts
+
+
 def scope_matches(keys, claim):
     """Match topic candidates across explicitly labeled scopes, without source-only hits."""
     words = set(re.findall(r"\w+", claim))
@@ -82,7 +118,7 @@ def ranked(memories, query, limit, offset, history, across_scopes=False):
         source = m["source"].casefold()
         exact = phrase in claim or phrase in source
         if across_scopes:
-            matched = scope_matches(keys, claim)
+            matched = scope_matches(keys, claim + (" scope" if m.get("scope") else ""))
             if not matched:
                 continue
         else:
@@ -132,7 +168,7 @@ def compact(state, budget):
         target[key] = text
         if fits(out):
             return
-        target[key] = text[:40] + "…"
+        target[key] = "[omitted: increase budget]"
         if not fits(out):
             del target[key]
 

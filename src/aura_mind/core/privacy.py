@@ -5,12 +5,62 @@ import unicodedata
 from base64 import urlsafe_b64encode
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, files
+from pathlib import Path
+from threading import Lock
 
 from .config import DATA, LAB
 
 FOLDERS = ("wiki", "projects", "board")
 MAX_BYTES = 2 * 1024 * 1024
 CHUNK_BYTES = 16384
+
+
+_profile = None
+_scan_generation = 0
+_scan_lock = Lock()
+
+
+def active_profile():
+    return _profile
+
+
+def warn_scan():
+    # A worker may encounter an unreadable file while another worker is
+    # searching. Overlapping scans conservatively report the same gap.
+    global _scan_generation
+    with _scan_lock:
+        _scan_generation += 1
+
+
+def coverage_start():
+    return _scan_generation
+
+
+def with_coverage(result, start):
+    if start == _scan_generation:
+        return result
+    warning = {
+        "incomplete": True,
+        "warning": "Some content could not be checked. Run aura_health before drawing conclusions.",
+    }
+    if isinstance(result, list):
+        return [{**row, **warning} for row in result] or [warning]
+    return {**result, **warning}
+
+
+def select_vault(path, index=None, aliases=None):
+    """Select one explicit fictional workspace before starting any tools."""
+    global LAB, _profile
+    from .profile import Profile
+
+    profile = Profile(Path(path))
+    if index is not None:
+        from .qmd import snapshot
+
+        profile.index = snapshot(index)
+    profile.aliases = aliases or {}
+    LAB = profile.root
+    _profile = profile
 
 
 class Skipped(Exception):
@@ -112,7 +162,9 @@ def _verify_open_file(stream, path, info):
             final = "\\\\" + final[4:]
         if os.path.normcase(final) == os.path.normcase(os.path.abspath(path)):
             return
-        if os.path.normcase(final) != os.path.normcase(path.resolve(strict=True)):
+        if _profile is not None or os.path.normcase(final) != os.path.normcase(
+            path.resolve(strict=True)
+        ):
             raise Skipped("linked")
     if not path.resolve().is_relative_to(LAB.resolve()):
         raise Skipped("unsupported_file")
@@ -120,10 +172,13 @@ def _verify_open_file(stream, path, info):
 
 def note_chunks(name):
     """Consume to EOF before exposing data. Wheel integrity is checked last."""
-    folder, _, filename = name.partition("/")
-    if not _valid_filename(filename):
-        raise Skipped("unsupported_name")
-    path = checked_folder(folder) / filename
+    if _profile is not None:
+        path = _profile.checked(name)
+    else:
+        folder, _, filename = name.partition("/")
+        if not _valid_filename(filename):
+            raise Skipped("unsupported_name")
+        path = checked_folder(folder) / filename
     info = _inspect(path)
     if not stat.S_ISREG(info.st_mode):
         raise Skipped("unsupported_file")

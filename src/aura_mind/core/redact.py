@@ -6,9 +6,9 @@ import re
 _FIELD = re.compile(
     r"""(?ix)
     (?<![a-z0-9])
-    (?:password|passwd|passphrase|api[ _-]?key|access[ _-]?token|
+    (?:password|passwort|पासवर्ड|पासवर्ड्|गोप्यशब्द|passwd|passphrase|api[ _-]?key|access[ _-]?token|
        refresh[ _-]?token|auth[ _-]?token|client[ _-]?secret|secret[ _-]?key|
-       authorization|secret|token)
+       authorization|secret(?![ \t]+is[ \t]+[A-Za-z]+[ \t]+[A-Za-z]+\b)|token(?![ \t]+is[ \t]+\d+[ \t]+credits?\b))
     ["'*\x60]*[ \t]*(?::|=|\bis\b)[ \t]*["'*\x60]*
     (?:(?:bearer|basic)[ \t]+)?
     """
@@ -18,12 +18,39 @@ _KEY = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
 
 
+_RAW = re.compile(
+    r"(?i)(?<![a-z0-9])(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA|ASIA(?=[A-Z0-9]{16}))[A-Za-z0-9_.-]{8,}"
+    r"|(?<=://)[^/\s@]+:[^/\s@]*@"
+    r"|\blogin[ \t]+\S+[ \t]*/[ \t]*[^\s]+"
+)
+
+
 def _mask_fields(line):
-    fields = _FIELD.finditer(line)
-    first = next(fields, None)
+    if (
+        any(c in line for c in "-_:@/")
+        or "akia" in line.casefold()
+        or "asia" in line.casefold()
+    ):
+        line = _RAW.sub("[REDACTED]", line)
+    first = _FIELD.search(line)
     if first:
-        head = line[: first.start()] + first.group() + "[REDACTED]"
-        line = head + "".join(" " + field.group() + "[REDACTED]" for field in fields)
+        # Keep independent clauses after a delimiter, never guess where
+        # a space-containing password ends inside a clause.
+        tail = line[first.end() :]
+        # An opening quote may contain delimiters. A trailing clause is
+        # retained only after the closing quote or an explicit sentence break.
+        quote = line[first.end() - 1]
+        if quote in "'\"\x60":
+            _, found, suffix = tail.partition(quote)
+            rest = suffix if found and "\\" not in tail else ""
+        else:
+            end = re.search(r";[ \t]+(?=[A-Za-z])", tail)
+            rest = tail[end.start() :] if end else ""
+        line = (
+            line[: first.end()]
+            + "[REDACTED]"
+            + (rest if not _FIELD.search(rest) else "")
+        )
     return _BEARER.sub("Bearer [REDACTED]", line)
 
 

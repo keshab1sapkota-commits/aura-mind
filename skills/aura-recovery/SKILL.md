@@ -1,6 +1,6 @@
 ---
 name: aura-recovery
-description: Assess how to reverse an identified operation safely.
+description: For the Aura Mind Obsidian lab, assess how to reverse an identified operation safely.
 ---
 
 # Aura Recovery

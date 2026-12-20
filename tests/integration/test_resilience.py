@@ -5,6 +5,10 @@ import pytest
 from aura_mind import team
 
 
+def operator(room):
+    return team.Room(room.name, actor="operator", channel="cli")
+
+
 @pytest.fixture
 def room(tmp_path, monkeypatch):
     monkeypatch.setattr(team, "ROOT", tmp_path / "lab")
@@ -12,7 +16,7 @@ def room(tmp_path, monkeypatch):
 
 
 def approve(room, n):
-    room.decide(n, room.review(n)["digest"], f"approve {n}")
+    operator(room).decide(n, room.review(n)["digest"], f"approve {n}")
 
 
 def test_replacement_is_explicit_reviewed_and_preserves_history(room):
@@ -137,7 +141,7 @@ def test_checkpoint_retains_approvals_and_pending(room):
     other = team.Room("copy")
     assert other.pending() == [3]
     with pytest.raises(team.Conflict):
-        other.decide(3, room.review(3)["digest"], "approve 3")
+        operator(other).decide(3, room.review(3)["digest"], "approve 3")
     approve(other, 3)
     assert other.search("hold") and not room.search("hold")
 
