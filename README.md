@@ -6,6 +6,8 @@ Shared Obsidian workflows for Codex, Claude Code and Antigravity.
 
 Explore a fictional design project through the CLI or a local MCP client. Ask which palette the team chose, trace the supporting note and find the review still waiting on the board.
 
+[Option C](docs/continuity.md) lets Codex and Claude Code share handoffs and review findings in a separate synthetic vault. It writes only inside a new fictional lab.
+
 ## Try it on Windows
 
 Use the [one-command managed lab](docs/installation.md) for all three clients and MCP. For CLI-only setup, follow the steps below.

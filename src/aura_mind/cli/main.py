@@ -133,6 +133,20 @@ def main():
                 action="store_true",
                 help="Find labeled preference candidates by shared topic",
             )
+    cont = sub.add_parser("continuity", help="Option C synthetic lab only")
+    cont.add_argument("lab")
+    cont.add_argument("--model")
+    actions = cont.add_subparsers(dest="action", required=True)
+    for name in ("init", "health", "pending", "recover", "weekly"):
+        actions.add_parser(name)
+    for name in ("open", "start", "sync", "stream", "synthesis", "close"):
+        c = actions.add_parser(name)
+        c.add_argument("session")
+        if name != "close":
+            c.add_argument("actor", choices=["codex", "claude-code"])
+        if name == "open":
+            c.add_argument("mode", choices=["work", "discuss", "exclude"])
+    actions.add_parser("review").add_argument("number", type=int)
     hist = sub.add_parser("history", help="Read selected local transcripts only")
     hist.add_argument("database")
     hist.add_argument("selection")
@@ -147,6 +161,64 @@ def main():
     page.add_argument("--char", type=int, default=0)
     add_workspace_options(parser)
     args = parser.parse_args()
+    if args.command == "continuity":
+        from ..continuity import Lab, Skipped
+        from ..knowledge import MiniLM
+
+        if args.vault or args.profile or args.qmd_index:
+            parser.error("Use a separate synthetic lab")
+        try:
+            lab = Lab(args.lab, MiniLM(args.model) if args.model else None)
+            if args.action == "open":
+                result = lab.authorise(args.session, args.actor, args.mode)
+            elif args.action == "start":
+                result = lab.start(args.session, args.actor)
+            elif args.action == "stream":
+                for update in lab.stream(args.session, args.actor, sys.stdin):
+                    print(json.dumps(update), flush=True)
+                return
+            elif args.action == "synthesis":
+                payload = json.load(sys.stdin)
+                result = lab.synthesis(
+                    args.session,
+                    args.actor,
+                    payload["revision"],
+                    payload["packet"],
+                    payload["response"],
+                )
+            elif args.action == "sync":
+                payload = json.load(sys.stdin)
+                result = lab.sync(
+                    args.session, args.actor, payload["revision"], payload["events"]
+                )
+            elif args.action == "close":
+                result = lab.close(args.session)
+            elif args.action == "review":
+                if not sys.stdin.isatty() or not sys.stdout.isatty():
+                    raise PermissionError("Operator terminal required")
+                view = next((x for x in lab.pending() if x["id"] == args.number), None)
+                if not view:
+                    raise ValueError("No matching proposal")
+                print(json.dumps(view, indent=2))
+                answer = input(
+                    f"Type approve {args.number} or reject {args.number}, Enter to cancel: "
+                )
+                if answer not in (f"approve {args.number}", f"reject {args.number}"):
+                    return
+                result = lab.decide(args.number, view["digest"], answer.split()[0])
+            else:
+                result = getattr(lab, args.action)()
+        except (
+            Skipped,
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            sqlite3.Error,
+        ) as exc:
+            parser.error(str(exc))
+        print(json.dumps(result, indent=2))
+        return
     if args.command == "history":
         if args.vault or args.profile or args.qmd_index:
             parser.error("History is separate from vault access")
