@@ -14,6 +14,7 @@ from ..engines.graph import graph
 from ..engines.health import check
 from ..engines.memory import compare
 from ..engines.search import search
+from ..history import History
 from ..services import catalog, guide
 from ..team import AGENT_ACTIONS, Room
 
@@ -132,8 +133,47 @@ def main():
                 action="store_true",
                 help="Find labeled preference candidates by shared topic",
             )
+    hist = sub.add_parser("history", help="Read selected local transcripts only")
+    hist.add_argument("database")
+    hist.add_argument("selection")
+    actions = hist.add_subparsers(dest="action", required=True)
+    actions.add_parser("synthesize").add_argument("model")
+    actions.add_parser("extract").add_argument("model")
+    actions.add_parser("list")
+    actions.add_parser("search").add_argument("query")
+    page = actions.add_parser("read")
+    page.add_argument("chat")
+    page.add_argument("--offset", type=int, default=0)
+    page.add_argument("--char", type=int, default=0)
     add_workspace_options(parser)
     args = parser.parse_args()
+    if args.command == "history":
+        if args.vault or args.profile or args.qmd_index:
+            parser.error("History is separate from vault access")
+        try:
+            h = History(args.database, args.selection)
+            if args.action == "synthesize":
+                from ..knowledge import MiniLM
+                from ..synthesis import synthesize
+
+                payload = json.load(sys.stdin)
+                result = synthesize(
+                    h, MiniLM(args.model), payload["profile"], payload.get("response")
+                )
+            elif args.action == "extract":
+                from ..knowledge import MiniLM, extract
+
+                result = extract(h, MiniLM(args.model), json.load(sys.stdin))
+            elif args.action == "list":
+                result = h.list_chats()
+            elif args.action == "search":
+                result = h.search(args.query)
+            else:
+                result = h.read(args.chat, args.offset, args.char)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            parser.error(str(exc))
+        print(json.dumps(result, ensure_ascii=False))
+        return
     select_workspace(parser, args)
     start = privacy.coverage_start()
     cmd = args.command
